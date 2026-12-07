@@ -122,6 +122,9 @@ final class ComposeService
         if (($input['channel'] !== 'whatsapp' && !$result['email_rows']) || ($input['channel'] !== 'email' && !$result['phone_rows'])) {
             throw new RuntimeException('No hay destinatarios habilitados para uno de los canales elegidos. Ajusta la seleccion o el canal.');
         }
+        if ($wa !== null) {
+            WhatsAppBusinessService::buildTemplatePayload($config, $wa, $result['phone_rows'][0]);
+        }
         $example = $result['email_rows'][0] ?? $rows[0];
         $context = $kind === 'invoice' ? array_merge($template ?? [], $example) : $example;
         $render = $kind === 'invoice' ? [InvoiceMailerService::class, 'render'] : [MailerService::class, 'render'];

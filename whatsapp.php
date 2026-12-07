@@ -24,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'display_phone' => post_string('display_phone'),
             'country_code' => post_string('country_code', '54'),
             'test_phone' => post_string('test_phone'),
+            'template_header_image_url' => post_string('template_header_image_url'),
             'access_token' => (string) ($_POST['access_token'] ?? ''),
             'app_secret' => (string) ($_POST['app_secret'] ?? ''),
             'verify_token' => (string) ($_POST['verify_token'] ?? ''),
@@ -98,6 +99,11 @@ require __DIR__ . '/app/layout/header.php';
         <div class="field">
             <label for="test_phone">Numero receptor de prueba</label>
             <input id="test_phone" name="test_phone" value="<?= e((string) $config['test_phone']) ?>" placeholder="5491112345678">
+        </div>
+        <div class="field full">
+            <label for="template_header_image_url">URL HTTPS del logo para plantillas</label>
+            <input id="template_header_image_url" name="template_header_image_url" type="url" value="<?= e((string) $config['template_header_image_url']) ?>">
+            <p class="hint">Usa una URL publica y directa al JPG o PNG que debe aparecer en el encabezado.</p>
         </div>
         <div class="field full">
             <label for="access_token">Token de acceso permanente</label>

@@ -30,6 +30,7 @@ try {
     Run-Php 'edge_cases.php'
     Run-Php 'management_lists.php'
     Run-Php 'whatsapp_events.php'
+    Run-Php 'whatsapp_template_payload.php'
     Run-Php 'worker_dispatch.php'
     Run-Php 'purge.php'
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'deploy.ps1')

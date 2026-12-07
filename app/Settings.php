@@ -132,6 +132,7 @@ final class Settings
             'display_phone' => '',
             'country_code' => '54',
             'test_phone' => '',
+            'template_header_image_url' => '',
             'access_token' => '',
             'app_secret' => '',
             'verify_token' => '',
@@ -175,6 +176,10 @@ final class Settings
             throw new InvalidArgumentException('La version de Graph API debe tener el formato v25.0.');
         }
 
+        $imageUrl = trim((string) ($data['template_header_image_url'] ?? $existing['template_header_image_url'] ?? ''));
+        if ($imageUrl !== '' && (!filter_var($imageUrl, FILTER_VALIDATE_URL) || parse_url($imageUrl, PHP_URL_SCHEME) !== 'https')) {
+            throw new InvalidArgumentException('La URL del logo de WhatsApp debe ser HTTPS.');
+        }
         $accessToken = trim((string) ($data['access_token'] ?? ''));
         $appSecret = trim((string) ($data['app_secret'] ?? ''));
         $verifyToken = trim((string) ($data['verify_token'] ?? ''));
@@ -200,6 +205,7 @@ final class Settings
             'display_phone' => trim((string) ($data['display_phone'] ?? '')),
             'country_code' => preg_replace('/\D+/', '', (string) ($data['country_code'] ?? '54')) ?: '54',
             'test_phone' => trim((string) ($data['test_phone'] ?? '')),
+            'template_header_image_url' => $imageUrl,
             'access_token_cipher' => $accessToken !== '' ? SecretBox::encrypt($accessToken) : '',
             'app_secret_cipher' => $appSecret !== '' ? SecretBox::encrypt($appSecret) : '',
             'verify_token_cipher' => SecretBox::encrypt($verifyToken),

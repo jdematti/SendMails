@@ -60,37 +60,6 @@ final class WhatsAppBusinessService
     {
         self::assertConfigured($config);
         $phone = WhatsAppPhone::normalizeRequired($phone, (string) ($config['country_code'] ?? '54'));
-        $name = trim((string) ($template['template_name'] ?? $template['name'] ?? ''));
-        $language = trim((string) ($template['language'] ?? ''));
-        if ($name === '' || $language === '') {
-            throw new RuntimeException('La plantilla de WhatsApp no tiene nombre o idioma.');
-        }
-
-        $variables = WhatsAppRepository::templateVariables($template);
-        $expected = WhatsAppRepository::bodyParameterCount($template);
-        if ($expected !== count($variables)) {
-            throw new RuntimeException('La plantilla ' . $name . ' requiere ' . $expected . ' variables y tiene ' . count($variables) . ' configuradas.');
-        }
-
-        $parameters = [];
-        foreach ($variables as $variable) {
-            $parameters[] = [
-                'type' => 'text',
-                'text' => self::contextValue($context, $variable),
-            ];
-        }
-
-        $templatePayload = [
-            'name' => $name,
-            'language' => ['code' => $language],
-        ];
-        if ($parameters) {
-            $templatePayload['components'] = [[
-                'type' => 'body',
-                'parameters' => $parameters,
-            ]];
-        }
-
         return self::request(
             $config,
             'POST',
@@ -100,9 +69,88 @@ final class WhatsAppBusinessService
                 'recipient_type' => 'individual',
                 'to' => $phone,
                 'type' => 'template',
-                'template' => $templatePayload,
+                'template' => self::buildTemplatePayload($config, $template, $context),
             ]
         );
+    }
+
+    public static function buildTemplatePayload(array $config, array $template, array $context): array
+    {
+        $name = trim((string) ($template['template_name'] ?? $template['name'] ?? ''));
+        $language = trim((string) ($template['language'] ?? ''));
+        if ($name === '' || $language === '') {
+            throw new RuntimeException('La plantilla de WhatsApp no tiene nombre o idioma.');
+        }
+
+        $variables = WhatsAppRepository::templateVariables($template);
+        $bodyParameters = WhatsAppRepository::bodyParameters($template);
+        $expected = count($bodyParameters);
+        if ($expected !== count($variables)) {
+            throw new RuntimeException('La plantilla ' . $name . ' requiere ' . $expected . ' variables y tiene ' . count($variables) . ' configuradas.');
+        }
+
+        $body = [];
+        foreach ($variables as $index => $variable) {
+            $parameter = [
+                'type' => 'text',
+                'text' => self::contextValue($context, $variable),
+            ];
+            if (!ctype_digit($bodyParameters[$index])) {
+                $parameter['parameter_name'] = $bodyParameters[$index];
+            }
+            $body[] = $parameter;
+        }
+
+        $templatePayload = [
+            'name' => $name,
+            'language' => ['code' => $language],
+        ];
+        $components = [];
+        $definition = json_decode((string) ($template['components_json'] ?? '[]'), true);
+        foreach (is_array($definition) ? $definition : [] as $component) {
+            if (!is_array($component)) {
+                continue;
+            }
+            $type = strtoupper((string) ($component['type'] ?? ''));
+            if ($type === 'HEADER' && strtoupper((string) ($component['format'] ?? '')) === 'IMAGE') {
+                $url = trim((string) ($config['template_header_image_url'] ?? ''));
+                if (!filter_var($url, FILTER_VALIDATE_URL) || parse_url($url, PHP_URL_SCHEME) !== 'https') {
+                    throw new RuntimeException('La plantilla requiere un logo. Carga su URL HTTPS en WhatsApp / Meta para esta sucursal.');
+                }
+                $components[] = ['type' => 'header', 'parameters' => [
+                    ['type' => 'image', 'image' => ['link' => $url]],
+                ]];
+            }
+            if ($type === 'BODY' && $body) {
+                $components[] = ['type' => 'body', 'parameters' => $body];
+            }
+            if ($type === 'BUTTONS') {
+                foreach (($component['buttons'] ?? []) as $index => $button) {
+                    $url = (string) ($button['url'] ?? '');
+                    if (strtoupper((string) ($button['type'] ?? '')) !== 'URL' || !str_contains($url, '{{')) {
+                        continue;
+                    }
+                    $invoiceUrl = self::contextValue($context, 'invoice_url');
+                    if (!preg_match('/\A([^{}]+)\{\{1\}\}\z/', $url, $matches)
+                        || parse_url($matches[1], PHP_URL_SCHEME) !== 'https'
+                        || !filter_var($invoiceUrl, FILTER_VALIDATE_URL)
+                        || !str_starts_with($invoiceUrl, $matches[1])
+                        || strlen($invoiceUrl) === strlen($matches[1])) {
+                        throw new RuntimeException('El enlace de factura no coincide con la parte fija del boton en Meta. Revisa el dominio y el prefijo de la URL.');
+                    }
+                    $components[] = [
+                        'type' => 'button',
+                        'sub_type' => 'url',
+                        'index' => (string) $index,
+                        'parameters' => [['type' => 'text', 'text' => substr($invoiceUrl, strlen($matches[1]))]],
+                    ];
+                }
+            }
+        }
+        if ($components) {
+            $templatePayload['components'] = $components;
+        }
+        return $templatePayload;
     }
 
     public static function sendHelloWorld(array $config, string $phone): array

@@ -159,19 +159,24 @@ final class WhatsAppRepository
 
     public static function bodyParameterCount(array $template): int
     {
+        return count(self::bodyParameters($template));
+    }
+
+    public static function bodyParameters(array $template): array
+    {
         $components = json_decode((string) ($template['components_json'] ?? '[]'), true);
         if (!is_array($components)) {
-            return 0;
+            return [];
         }
         foreach ($components as $component) {
             if (!is_array($component) || strtoupper((string) ($component['type'] ?? '')) !== 'BODY') {
                 continue;
             }
             $text = (string) ($component['text'] ?? '');
-            preg_match_all('/\{\{\s*[^}]+\s*\}\}/', $text, $matches);
-            return count(array_unique($matches[0] ?? []));
+            preg_match_all('/\{\{\s*([^}]+?)\s*\}\}/', $text, $matches);
+            return array_values(array_unique($matches[1]));
         }
-        return 0;
+        return [];
     }
 
     public static function templateVariables(array $template): array
@@ -180,7 +185,14 @@ final class WhatsAppRepository
         if (!is_array($variables)) {
             return [];
         }
-        return array_values(array_filter(array_map('strval', $variables), static fn (string $value): bool => $value !== ''));
+        $variables = array_values(array_filter(array_map('strval', $variables), static fn (string $value): bool => $value !== ''));
+        // Older syncs mapped the third field of this invoice body to the invoice URL.
+        if (($template['category'] ?? '') === 'UTILITY'
+            && $variables === ['client_name', 'amount_label', 'invoice_url']
+            && self::bodyParameters($template) === ['nombre', 'importe', 'vencimiento']) {
+            $variables[2] = 'due_date_label';
+        }
+        return $variables;
     }
 
     public static function isTemplateReady(array $template): bool
