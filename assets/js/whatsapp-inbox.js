@@ -6,6 +6,9 @@
     const list = byId('list'), messages = byId('messages'), actions = byId('actions'), form = byId('reply');
     const body = byId('body'), error = byId('error'), search = byId('search'), branch = byId('branch');
     const older = byId('older');
+    const fileInput = byId('file');
+    const fileImage = byId('file-image');
+    let attachment = null, previewUrl = '', listState = '';
     let active = null, busy = false, refreshId = 0, listId = 0, marked = '0', rendered = '', controls = '', limit = 50;
 
     function element(tag, label, className) {
@@ -20,11 +23,16 @@
         const options = {cache: 'no-store'};
         if (data) {
             options.method = 'POST';
-            options.body = new URLSearchParams({csrf_token: root.dataset.csrf, ...data});
+            if (data instanceof FormData) {
+                data.set('csrf_token', root.dataset.csrf);
+                options.body = data;
+            } else {
+                options.body = new URLSearchParams({csrf_token: root.dataset.csrf, ...data});
+            }
         }
         const response = await fetch('whatsapp_inbox_api.php?' + params, options);
         if (response.redirected) throw new Error('Tu sesión cambió. Volvé a iniciar sesión.');
-        const value = await response.json();
+        const value = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(value.error || 'No se pudo consultar WhatsApp.');
         return value;
     }
@@ -38,15 +46,28 @@
         const id = ++listId;
         const rows = await request('list', {q: search.value, branch: branch.value});
         if (id !== listId) return;
+        const selected = rows.find(row => active?.phone === row.phone && active?.branch == row.branch_id);
+        if (selected) showContact(selected);
+        const nextList = JSON.stringify([rows, active]);
+        if (nextList === listState) return;
+        listState = nextList;
         list.replaceChildren();
         for (const row of rows) {
             const chat = element('button', undefined, 'wa-chat');
             chat.type = 'button';
             chat.setAttribute('aria-pressed', String(active?.phone === row.phone && active?.branch == row.branch_id));
-            chat.append(element('strong', '+' + row.phone),
-                element('span', row.branch_name + ' · ' + (Number(row.is_closed) ? 'Cerrada' : row.owner_name || 'Sin asignar')));
-            if (Number(row.unread)) chat.append(element('small', row.unread + ' sin leer'));
+            const label = contactName(row);
+            const details = element('span', undefined, 'wa-chat-details');
+            details.append(element('strong', label), element('small',
+                (row.clients?.length ? '+' + row.phone + ' · ' : '') + row.branch_name));
+            chat.append(element('span', initials(label), 'wa-avatar'), details);
+            if (Number(row.unread)) {
+                const count = element('span', String(row.unread), 'wa-count');
+                count.setAttribute('aria-label', row.unread + ' mensajes sin leer');
+                chat.append(count);
+            }
             chat.addEventListener('click', () => {
+                root.classList.add('wa-chat-open');
                 if (active?.phone === row.phone && active?.branch == row.branch_id) return;
                 active = {branch: row.branch_id, phone: row.phone};
                 marked = '0';
@@ -55,16 +76,56 @@
                 rendered = '';
                 controls = '';
                 body.value = '';
+                setAttachment(null);
                 form.hidden = true;
                 actions.replaceChildren();
                 messages.replaceChildren();
-                byId('title').textContent = '+' + row.phone + ' · ' + row.branch_name;
+                messages.hidden = true;
+                byId('empty').hidden = true;
+                byId('state').textContent = '';
+                showContact(row);
                 showError('');
                 refresh().catch(e => showError(e.message));
             });
             list.append(chat);
         }
         if (!rows.length) list.append(element('p', 'No hay conversaciones para mostrar.'));
+    }
+
+    function contactName(row) {
+        if (row.clients?.length === 1) return row.clients[0].name || 'Cliente';
+        return '+' + row.phone;
+    }
+
+    function initials(label) {
+        return label.startsWith('+') ? '#' : label.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+    }
+
+    function showContact(row) {
+        const label = contactName(row);
+        byId('title').textContent = label;
+        byId('avatar').textContent = initials(label);
+        const details = byId('contact-details');
+        const matches = (row.clients || []).map(client => 'OID ' + client.oid + (row.clients.length > 1 ? ' · ' + client.name : ''));
+        details.textContent = ['+' + row.phone, row.branch_name, ...matches].join(' • ');
+        details.hidden = false;
+    }
+
+    function setAttachment(file) {
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = '';
+        attachment = file;
+        if (!file) fileInput.value = '';
+        byId('file-preview').hidden = !file;
+        fileImage.hidden = true;
+        fileImage.removeAttribute('src');
+        byId('file-name').textContent = file?.name || '';
+        if (file && ['image/jpeg', 'image/png'].includes(file.type)) {
+            previewUrl = URL.createObjectURL(file);
+            fileImage.src = previewUrl;
+            fileImage.hidden = false;
+        }
+        body.maxLength = file ? 1024 : 4096;
     }
 
     function actionButton(label, action, values) {
@@ -122,8 +183,11 @@
             messages.replaceChildren();
             for (const item of items) {
                 const bubble = element('li', undefined, item.incoming ? 'wa-incoming' : 'wa-outgoing');
-                bubble.append(element('small', (item.incoming ? 'Cliente' : item.author || 'Operador') + ' · ' + item.created_at),
-                    element('div', item.body, 'wa-body'));
+                if (item.attachment_name) {
+                    bubble.append(element('div', (item.attachment_type === 'image' ? 'Imagen · ' : 'Documento · ') + item.attachment_name, 'wa-message-file'));
+                }
+                if (item.body) bubble.append(element('div', item.body, 'wa-body'));
+                bubble.append(element('small', (item.incoming ? 'Cliente' : item.author || 'Operador') + ' · ' + item.created_at.slice(0, 16)));
                 messages.append(bubble);
             }
             messages.hidden = false;
@@ -152,7 +216,10 @@
         disabled.forEach(node => { node.disabled = true; });
         try {
             await request(action, chat, data);
-            if (action === 'reply') body.value = '';
+            if (action === 'reply') {
+                body.value = '';
+                setAttachment(null);
+            }
         } catch (e) {
             showError(e.message);
         } finally {
@@ -164,7 +231,38 @@
 
     form.addEventListener('submit', event => {
         event.preventDefault();
-        if (body.value.trim()) act('reply', {body: body.value});
+        const text = body.value.trim();
+        if (!text && !attachment) return;
+        if (attachment && [...text].length > 1024) {
+            showError('El comentario del adjunto admite hasta 1024 caracteres.');
+            return;
+        }
+        if (attachment) {
+            const data = new FormData();
+            data.set('body', text);
+            data.set('attachment', attachment);
+            act('reply', data);
+        } else {
+            act('reply', {body: text});
+        }
+    });
+    byId('attach').addEventListener('click', () => fileInput.click());
+    byId('remove-file').addEventListener('click', () => setAttachment(null));
+    fileInput.addEventListener('change', () => {
+        const file = fileInput.files[0];
+        if (!file) return;
+        const max = /\.(jpe?g|png)$/i.test(file.name) ? 5 : 10;
+        if (!file.size || file.size > max * 1024 * 1024) {
+            setAttachment(null);
+            showError('El archivo está vacío o supera ' + max + ' MB.');
+            return;
+        }
+        showError('');
+        setAttachment(file);
+    });
+    byId('back').addEventListener('click', () => {
+        root.classList.remove('wa-chat-open');
+        search.focus();
     });
     older.addEventListener('click', () => {
         limit += 50;

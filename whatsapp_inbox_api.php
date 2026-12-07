@@ -18,11 +18,17 @@ $csrfValid = !$isPost || csrf_is_valid(post_string('csrf_token'));
 session_write_close();
 try {
     if ($isPost) {
+        if (empty($_POST) && empty($_FILES) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            http_response_code(413);
+            throw new DomainException('El archivo supera el limite de carga del servidor.');
+        }
         if (!$csrfValid) {
             http_response_code(403);
             throw new DomainException('La sesion de la pagina vencio. Recarga SendMails.');
         }
-        $inbox->act($action, $branch, $phone, (int) ($_POST['value'] ?? 0), post_string('body'));
+        $upload = $_FILES['attachment'] ?? null;
+        $inbox->act($action, $branch, $phone, (int) ($_POST['value'] ?? 0), post_string('body'),
+            $action === 'reply' && is_array($upload) ? $upload : null);
         $result = ['ok' => true];
     } elseif (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
         $result = match ($action) {

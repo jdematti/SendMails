@@ -22,6 +22,8 @@ final class WhatsAppInbox
                 user_id int NOT NULL, body nvarchar(max) NOT NULL, provider_id nvarchar(300) NOT NULL UNIQUE,
                 created_at datetime2(0) NOT NULL DEFAULT SYSDATETIME()
             );
+            IF COL_LENGTH('dbo.SendMail_WhatsAppReplies', 'attachment_name') IS NULL
+                ALTER TABLE dbo.SendMail_WhatsAppReplies ADD attachment_name nvarchar(255) NULL, attachment_type varchar(12) NULL;
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_SendMail_InboxReplies' AND object_id=OBJECT_ID('dbo.SendMail_WhatsAppReplies'))
                 CREATE INDEX IX_SendMail_InboxReplies ON dbo.SendMail_WhatsAppReplies(branch_id, phone, id DESC);
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_SendMail_InboxReceived' AND object_id=OBJECT_ID('dbo.SendMail_WhatsAppEvents'))
@@ -62,7 +64,7 @@ final class WhatsAppInbox
 
     public function conversations(string $search, int $branchId): array
     {
-        return self::query('SELECT TOP (100) i.branch_id, i.phone, b.name branch_name, c.owner_id, u.full_name owner_name,
+        $rows = self::query('SELECT TOP (100) i.branch_id, i.phone, b.name branch_name, c.owner_id, u.full_name owner_name,
                 MAX(i.created_at) latest_at, MAX(i.id) latest,
                 COUNT_BIG(CASE WHEN i.id > COALESCE(r.event_id,0) THEN 1 END) unread,
                 CASE WHEN MAX(i.id)<=c.closed_at_event THEN 1 ELSE 0 END is_closed
@@ -73,6 +75,28 @@ final class WhatsAppInbox
             WHERE ' . $this->scope() . " AND i.phone LIKE ? AND (?=0 OR i.branch_id=?)
             GROUP BY i.branch_id,i.phone,b.name,c.owner_id,u.full_name,c.closed_at_event ORDER BY MAX(i.id) DESC",
             [$this->userId, '%' . $search . '%', $branchId, $branchId])->fetchAll();
+        $phones = [];
+        foreach ($rows as $row) {
+            $phones[(int) $row['branch_id']][] = (string) $row['phone'];
+        }
+        $clients = [];
+        foreach ($phones as $branch => $numbers) {
+            sort($numbers, SORT_STRING);
+            $key = 'whatsapp-clients:' . $branch . ':' . implode(',', $numbers);
+            try {
+                $clients[$branch] = LocalCache::remember($key, 60, static function () use ($branch, $numbers): array {
+                    $config = Settings::whatsapp($branch);
+                    return ClientRepository::matchesByWhatsAppPhone($branch, $numbers, (string) $config['country_code']);
+                });
+            } catch (Throwable $error) {
+                error_log('[SendMails WhatsApp] No se pudieron vincular clientes de la sucursal ' . $branch);
+            }
+        }
+        foreach ($rows as &$row) {
+            $row['clients'] = $clients[$row['branch_id']][$row['phone']] ?? [];
+        }
+        unset($row);
+        return $rows;
     }
 
     public function assertAccess(int $branch, string $phone): void
@@ -113,17 +137,22 @@ final class WhatsAppInbox
             $type = $message['type'] ?? 'mensaje';
             $item['body'] = $message['text']['body'] ?? $message['button']['text']
                 ?? $message['interactive']['button_reply']['title'] ?? $message[$type]['caption'] ?? '[' . $type . ']';
+            if (in_array($type, ['image', 'document'], true)) {
+                $item['attachment_type'] = $type;
+                $item['attachment_name'] = $message[$type]['filename'] ?? ($type === 'image' ? 'Imagen recibida' : 'Archivo recibido');
+                $item['body'] = $message[$type]['caption'] ?? '';
+            }
             unset($item['payload_json']);
         }
         unset($item);
-        $outgoing = self::query("SELECT TOP ($limit) r.id,r.created_at,r.body,u.full_name author
+        $outgoing = self::query("SELECT TOP ($limit) r.id,r.created_at,r.body,r.attachment_name,r.attachment_type,u.full_name author
             FROM dbo.SendMail_WhatsAppReplies r LEFT JOIN dbo.SendMail_Users u ON u.id=r.user_id
             WHERE r.branch_id=? AND r.phone=? ORDER BY r.id DESC", [$branch, $phone])->fetchAll();
         return ['state' => $state, 'incoming' => $incoming, 'outgoing' => $outgoing,
             'more' => $limit < 1000 && (count($incoming) === $limit || count($outgoing) === $limit)];
     }
 
-    public function act(string $action, int $branch, string $phone, int $value, string $body): void
+    public function act(string $action, int $branch, string $phone, int $value, string $body, ?array $upload = null): void
     {
         $this->assertAccess($branch, $phone);
         $pdo = Database::pdo();
@@ -152,12 +181,17 @@ final class WhatsAppInbox
                 if ($owner !== $this->userId || $state['is_closed'] || !$state['can_reply']) {
                     throw new DomainException('Para responder debes tomar la conversacion y estar dentro de las 24 horas del ultimo mensaje.');
                 }
-                if ($body === '' || mb_strlen($body) > 4096) {
-                    throw new DomainException('Escribe un mensaje de hasta 4096 caracteres.');
+                $file = $upload === null ? null : self::attachment($upload);
+                $maxLength = $file ? 1024 : 4096;
+                if ((!$file && $body === '') || mb_strlen($body) > $maxLength) {
+                    throw new DomainException('Escribe un mensaje de hasta ' . $maxLength . ' caracteres.');
                 }
-                $id = WhatsAppBusinessService::sendInboxReply(Settings::whatsapp($branch), $phone, $body);
-                self::query('INSERT INTO dbo.SendMail_WhatsAppReplies(branch_id,phone,user_id,body,provider_id) VALUES(?,?,?,?,?)',
-                    [$branch, $phone, $this->userId, $body, $id]);
+                $config = Settings::whatsapp($branch);
+                $id = $file ? WhatsAppBusinessService::sendInboxAttachment($config, $phone, $body, $file)
+                    : WhatsAppBusinessService::sendInboxReply($config, $phone, $body);
+                self::query('INSERT INTO dbo.SendMail_WhatsAppReplies
+                    (branch_id,phone,user_id,body,provider_id,attachment_name,attachment_type) VALUES(?,?,?,?,?,?,?)',
+                    [$branch, $phone, $this->userId, $body, $id, $file['name'] ?? null, $file['type'] ?? null]);
             } elseif (in_array($action, ['close', 'assign'], true)) {
                 if ($owner === 0 || ($owner !== $this->userId && !$this->admin)) {
                     throw new DomainException('Solo el responsable o un administrador puede gestionar esta asignacion.');
@@ -174,6 +208,34 @@ final class WhatsAppInbox
             $pdo->rollBack();
             throw $error;
         }
+    }
+
+    private static function attachment(array $upload): array
+    {
+        $path = $upload['tmp_name'] ?? null;
+        if (($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_string($path) || !is_uploaded_file($path)) {
+            throw new DomainException('El archivo no se pudo subir. Revisa su tamanio e intenta nuevamente.');
+        }
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($path);
+        $type = match ($mime) {
+            'image/jpeg', 'image/png' => 'image',
+            'application/pdf', 'text/plain',
+            'application/msword', 'application/vnd.ms-excel', 'application/vnd.ms-powerpoint',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'application/vnd.openxmlformats-officedocument.presentationml.presentation' => 'document',
+            default => throw new DomainException('Formato no admitido. Usa JPG, PNG, PDF, texto o un documento de Office.'),
+        };
+        $size = filesize($path);
+        $limit = $type === 'image' ? 5 : 10;
+        if (!$size || $size > $limit * 1024 * 1024) {
+            throw new DomainException('El archivo supera el limite de ' . $limit . ' MB o esta vacio.');
+        }
+        $name = is_string($upload['name'] ?? null) ? $upload['name'] : '';
+        $name = basename(str_replace('\\', '/', $name));
+        $name = trim(preg_replace('/[\x00-\x1f\x7f]/', '', $name) ?? '');
+        return ['path' => $path, 'mime' => $mime, 'type' => $type,
+            'name' => $name !== '' ? mb_substr($name, 0, 120) : 'adjunto'];
     }
 
     public function assignees(int $branch): array

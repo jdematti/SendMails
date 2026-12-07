@@ -277,9 +277,51 @@ final class ClientRepository
         return self::pdo()->query($sql)->fetchAll();
     }
 
-    private static function sourceSql(): string
+    public static function matchesByWhatsAppPhone(int $branchId, array $phones, string $country): array
     {
-        $source = self::source();
+        $normalized = [];
+        foreach ($phones as $phone) {
+            $number = WhatsAppPhone::normalize($phone, $country);
+            if ($number !== null) {
+                $normalized[$number][] = $phone;
+            }
+        }
+        if (!$normalized) {
+            return [];
+        }
+        $map = self::columnMap($branchId);
+        if ($map['telefono_movil'] === null) {
+            return [];
+        }
+        $phone = self::trimmedExpression($map['telefono_movil']);
+        $compact = $phone;
+        foreach (["' '", "'-'", "'('", "')'", "'+'", "'.'", "CHAR(9)", "NCHAR(160)"] as $separator) {
+            $compact = "REPLACE($compact, $separator, '')";
+        }
+        $tails = array_values(array_unique(array_map(static fn ($number): string => substr((string) $number, -6), array_keys($normalized))));
+        $markers = implode(',', array_fill(0, count($tails), '?'));
+        $oid = self::trimmedExpression($map['oid']);
+        $name = self::trimmedExpression($map['razon_social']);
+        $source = self::sourceSql($branchId);
+        $stmt = BranchRepository::pdo($branchId)->prepare(
+            "SELECT $oid AS oid, $name AS name, $phone AS phone FROM $source WHERE RIGHT($compact, 6) IN ($markers) ORDER BY 2, 1"
+        );
+        $stmt->execute($tails);
+        $matches = [];
+        while ($row = $stmt->fetch()) {
+            $number = WhatsAppPhone::normalize((string) $row['phone'], $country);
+            foreach ($normalized[$number] ?? [] as $handle) {
+                if ($row['oid'] !== '') {
+                    $matches[$handle][$row['oid']] = ['oid' => $row['oid'], 'name' => repair_mojibake($row['name'])];
+                }
+            }
+        }
+        return array_map('array_values', $matches);
+    }
+
+    private static function sourceSql(?int $branchId = null): string
+    {
+        $source = self::source($branchId);
         return self::quoteName($source['schema']) . '.' . self::quoteName($source['table']);
     }
 
@@ -304,15 +346,15 @@ final class ClientRepository
         return implode(', ', $columns);
     }
 
-    private static function columnMap(): array
+    private static function columnMap(?int $branchId = null): array
     {
         static $maps = [];
-        $cacheKey = (string) (BranchRepository::currentId() ?? 0);
+        $cacheKey = (string) ($branchId ?? BranchRepository::currentId() ?? 0);
         if (isset($maps[$cacheKey])) {
             return $maps[$cacheKey];
         }
 
-        $columns = self::columns();
+        $columns = self::columns($branchId);
         $maps[$cacheKey] = [
             'oid' => self::firstExisting($columns, ['oid', 'OId', 'id', 'ID', 'codigo_cliente', 'CodigoCliente', 'Codigo']),
             'codigo_cliente' => self::firstExisting($columns, ['codigo_cliente', 'CodigoCliente', 'Codigo', 'CodCliente', 'CodSumin', 'ID', 'id', 'OId']),
@@ -333,10 +375,10 @@ final class ClientRepository
         return $maps[$cacheKey];
     }
 
-    private static function columns(): array
+    private static function columns(?int $branchId = null): array
     {
-        $source = self::source();
-        $stmt = self::pdo()->prepare(
+        $source = self::source($branchId);
+        $stmt = BranchRepository::pdo($branchId)->prepare(
             'SELECT COLUMN_NAME
              FROM INFORMATION_SCHEMA.COLUMNS
              WHERE TABLE_SCHEMA = :schema AND TABLE_NAME = :table'
@@ -354,15 +396,15 @@ final class ClientRepository
         return array_map('strval', $columns);
     }
 
-    private static function source(): array
+    private static function source(?int $branchId = null): array
     {
         static $sources = [];
-        $cacheKey = (string) (BranchRepository::currentId() ?? 0);
+        $cacheKey = (string) ($branchId ?? BranchRepository::currentId() ?? 0);
         if (isset($sources[$cacheKey])) {
             return $sources[$cacheKey];
         }
 
-        $pdo = self::pdo();
+        $pdo = BranchRepository::pdo($branchId);
         $stmt = $pdo->prepare(
             'SELECT COUNT(1)
              FROM INFORMATION_SCHEMA.VIEWS

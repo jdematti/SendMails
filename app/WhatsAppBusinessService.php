@@ -175,12 +175,42 @@ final class WhatsAppBusinessService
 
     public static function sendInboxReply(array $config, string $phone, string $body): string
     {
+        return self::sendInboxMessage($config, $phone, 'text', ['body' => $body]);
+    }
+
+    public static function sendInboxAttachment(array $config, string $phone, string $caption, array $file): string
+    {
+        self::assertConfigured($config);
+        if (!class_exists(CURLFile::class)) {
+            throw new RuntimeException('La extension cURL de PHP es necesaria para adjuntar archivos.');
+        }
+        $media = self::request($config, 'POST', '/' . rawurlencode($config['phone_number_id']) . '/media', [
+            'messaging_product' => 'whatsapp',
+            'type' => $file['mime'],
+            'file' => new CURLFile($file['path'], $file['mime'], $file['name']),
+        ], [], true);
+        $id = trim((string) ($media['id'] ?? ''));
+        if ($id === '') {
+            throw new RuntimeException('Meta no devolvio el identificador del adjunto.');
+        }
+        $payload = ['id' => $id];
+        if ($caption !== '') {
+            $payload['caption'] = $caption;
+        }
+        if ($file['type'] === 'document') {
+            $payload['filename'] = $file['name'];
+        }
+        return self::sendInboxMessage($config, $phone, $file['type'], $payload);
+    }
+
+    private static function sendInboxMessage(array $config, string $phone, string $type, array $payload): string
+    {
         self::assertConfigured($config);
         $response = self::request($config, 'POST', '/' . rawurlencode($config['phone_number_id']) . '/messages', [
             'messaging_product' => 'whatsapp',
             'to' => $phone,
-            'type' => 'text',
-            'text' => ['body' => $body],
+            'type' => $type,
+            $type => $payload,
         ]);
         $id = (string) ($response['messages'][0]['id'] ?? '');
         if ($id === '') {
@@ -209,7 +239,7 @@ final class WhatsAppBusinessService
         return '';
     }
 
-    private static function request(array $config, string $method, string $path, ?array $payload = null, array $query = []): array
+    private static function request(array $config, string $method, string $path, ?array $payload = null, array $query = [], bool $multipart = false): array
     {
         if (!function_exists('curl_init')) {
             throw new RuntimeException('La extension cURL de PHP es necesaria para WhatsApp.');
@@ -240,7 +270,9 @@ final class WhatsAppBusinessService
             CURLOPT_CUSTOMREQUEST => strtoupper($method),
             CURLOPT_HTTPHEADER => $headers,
         ];
-        if ($payload !== null) {
+        if ($multipart) {
+            $options[CURLOPT_POSTFIELDS] = $payload;
+        } elseif ($payload !== null) {
             $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             if (!is_string($json)) {
                 throw new RuntimeException('No se pudo preparar la solicitud a Meta.');
