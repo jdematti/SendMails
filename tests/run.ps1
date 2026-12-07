@@ -68,6 +68,7 @@ try {
     }
     Run-Php 'worker_pipeline.php'
     Run-Php 'whatsapp_pipeline.php'
+    Run-Php 'whatsapp_inbox.php'
     Write-Output 'TODAS LAS PRUEBAS OK. Solo datos ficticios; sin transportes externos ni tareas reales.'
 } finally {
     if ($server -and !$server.HasExited) { Stop-Process -Id $server.Id -Force }

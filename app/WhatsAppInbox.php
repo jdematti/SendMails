@@ -1,0 +1,208 @@
+<?php
+
+declare(strict_types=1);
+
+final class WhatsAppInbox
+{
+    public static function migrate(PDO $pdo): void
+    {
+        $pdo->exec("IF OBJECT_ID('dbo.SendMail_WhatsAppChats', 'U') IS NULL
+            CREATE TABLE dbo.SendMail_WhatsAppChats (
+                branch_id int NOT NULL, phone varchar(32) NOT NULL, owner_id int NULL,
+                closed_at_event bigint NULL, PRIMARY KEY (branch_id, phone)
+            );
+            IF OBJECT_ID('dbo.SendMail_WhatsAppReads', 'U') IS NULL
+            CREATE TABLE dbo.SendMail_WhatsAppReads (
+                user_id int NOT NULL, branch_id int NOT NULL, phone varchar(32) NOT NULL,
+                event_id bigint NOT NULL, PRIMARY KEY (user_id, branch_id, phone)
+            );
+            IF OBJECT_ID('dbo.SendMail_WhatsAppReplies', 'U') IS NULL
+            CREATE TABLE dbo.SendMail_WhatsAppReplies (
+                id bigint IDENTITY PRIMARY KEY, branch_id int NOT NULL, phone varchar(32) NOT NULL,
+                user_id int NOT NULL, body nvarchar(max) NOT NULL, provider_id nvarchar(300) NOT NULL UNIQUE,
+                created_at datetime2(0) NOT NULL DEFAULT SYSDATETIME()
+            );
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_SendMail_InboxReplies' AND object_id=OBJECT_ID('dbo.SendMail_WhatsAppReplies'))
+                CREATE INDEX IX_SendMail_InboxReplies ON dbo.SendMail_WhatsAppReplies(branch_id, phone, id DESC);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_SendMail_InboxReceived' AND object_id=OBJECT_ID('dbo.SendMail_WhatsAppEvents'))
+                CREATE INDEX IX_SendMail_InboxReceived ON dbo.SendMail_WhatsAppEvents(branch_id, id DESC) WHERE event_status=N'received';");
+        $pdo->exec("CREATE OR ALTER VIEW dbo.SendMail_WhatsAppIncoming AS
+            SELECT e.id, e.branch_id, e.created_at, e.event_at, e.payload_json, j.phone
+            FROM dbo.SendMail_WhatsAppEvents e
+            CROSS APPLY (VALUES(JSON_VALUE(CASE WHEN ISJSON(e.payload_json)=1 THEN e.payload_json ELSE '{}' END, '$.from'))) j(phone)
+            WHERE e.event_status=N'received' AND LEN(j.phone) BETWEEN 5 AND 32
+              AND j.phone COLLATE Latin1_General_BIN2 NOT LIKE '%[^0-9]%'");
+    }
+
+    public function __construct(private readonly int $userId, private readonly bool $admin)
+    {
+    }
+
+    private function scope(): string
+    {
+        return $this->admin ? '1=1' :
+            'EXISTS (SELECT 1 FROM dbo.SendMail_UserBranches ub WHERE ub.branch_id=b.id AND ub.user_id=' . $this->userId . ') AND b.is_active=1';
+    }
+
+    private static function query(string $sql, array $args = []): PDOStatement
+    {
+        $stmt = Database::pdo()->prepare($sql);
+        $stmt->execute($args);
+        return $stmt;
+    }
+
+    public function summary(): array
+    {
+        return self::query('SELECT COUNT_BIG(CASE WHEN i.id > COALESCE(r.event_id,0) THEN 1 END) unread,
+                COALESCE(MAX(i.id),0) latest
+            FROM dbo.SendMail_WhatsAppIncoming i JOIN dbo.SendMail_Branches b ON b.id=i.branch_id
+            LEFT JOIN dbo.SendMail_WhatsAppReads r ON r.user_id=? AND r.branch_id=i.branch_id AND r.phone=i.phone
+            WHERE ' . $this->scope(), [$this->userId])->fetch();
+    }
+
+    public function conversations(string $search, int $branchId): array
+    {
+        return self::query('SELECT TOP (100) i.branch_id, i.phone, b.name branch_name, c.owner_id, u.full_name owner_name,
+                MAX(i.created_at) latest_at, MAX(i.id) latest,
+                COUNT_BIG(CASE WHEN i.id > COALESCE(r.event_id,0) THEN 1 END) unread,
+                CASE WHEN MAX(i.id)<=c.closed_at_event THEN 1 ELSE 0 END is_closed
+            FROM dbo.SendMail_WhatsAppIncoming i JOIN dbo.SendMail_Branches b ON b.id=i.branch_id
+            LEFT JOIN dbo.SendMail_WhatsAppChats c ON c.branch_id=i.branch_id AND c.phone=i.phone
+            LEFT JOIN dbo.SendMail_Users u ON u.id=c.owner_id
+            LEFT JOIN dbo.SendMail_WhatsAppReads r ON r.user_id=? AND r.branch_id=i.branch_id AND r.phone=i.phone
+            WHERE ' . $this->scope() . " AND i.phone LIKE ? AND (?=0 OR i.branch_id=?)
+            GROUP BY i.branch_id,i.phone,b.name,c.owner_id,u.full_name,c.closed_at_event ORDER BY MAX(i.id) DESC",
+            [$this->userId, '%' . $search . '%', $branchId, $branchId])->fetchAll();
+    }
+
+    public function assertAccess(int $branch, string $phone): void
+    {
+        if (!preg_match('/\A[0-9]{5,32}\z/', $phone) || !self::query(
+            'SELECT TOP 1 1 FROM dbo.SendMail_WhatsAppIncoming i JOIN dbo.SendMail_Branches b ON b.id=i.branch_id
+             WHERE i.branch_id=? AND i.phone=? AND ' . $this->scope(), [$branch, $phone]
+        )->fetchColumn()) {
+            throw new DomainException('Conversacion no disponible.');
+        }
+    }
+
+    private static function state(int $branch, string $phone): array
+    {
+        $state = self::query('SELECT MAX(i.id) latest, MAX(i.event_at) last_incoming, c.owner_id, u.full_name owner_name,
+                CASE WHEN MAX(i.id)<=c.closed_at_event THEN 1 ELSE 0 END is_closed
+            FROM dbo.SendMail_WhatsAppIncoming i
+            LEFT JOIN dbo.SendMail_WhatsAppChats c ON c.branch_id=i.branch_id AND c.phone=i.phone
+            LEFT JOIN dbo.SendMail_Users u ON u.id=c.owner_id
+            WHERE i.branch_id=? AND i.phone=?
+            GROUP BY c.owner_id,c.closed_at_event,u.full_name', [$branch, $phone])->fetch();
+        if (!$state) {
+            throw new DomainException('Conversacion no disponible.');
+        }
+        $state['can_reply'] = $state['last_incoming'] !== null && strtotime($state['last_incoming']) > time() - 86400;
+        return $state;
+    }
+
+    public function thread(int $branch, string $phone, int $limit): array
+    {
+        $this->assertAccess($branch, $phone);
+        $state = self::state($branch, $phone);
+        $limit = max(50, min(1000, $limit));
+        $incoming = self::query("SELECT TOP ($limit) CONVERT(varchar(20),id) id, created_at, payload_json FROM dbo.SendMail_WhatsAppIncoming
+            WHERE branch_id=? AND phone=? ORDER BY dbo.SendMail_WhatsAppIncoming.id DESC", [$branch, $phone])->fetchAll();
+        foreach ($incoming as &$item) {
+            $message = json_decode($item['payload_json'], true);
+            $type = $message['type'] ?? 'mensaje';
+            $item['body'] = $message['text']['body'] ?? $message['button']['text']
+                ?? $message['interactive']['button_reply']['title'] ?? $message[$type]['caption'] ?? '[' . $type . ']';
+            unset($item['payload_json']);
+        }
+        unset($item);
+        $outgoing = self::query("SELECT TOP ($limit) r.id,r.created_at,r.body,u.full_name author
+            FROM dbo.SendMail_WhatsAppReplies r LEFT JOIN dbo.SendMail_Users u ON u.id=r.user_id
+            WHERE r.branch_id=? AND r.phone=? ORDER BY r.id DESC", [$branch, $phone])->fetchAll();
+        return ['state' => $state, 'incoming' => $incoming, 'outgoing' => $outgoing,
+            'more' => $limit < 1000 && (count($incoming) === $limit || count($outgoing) === $limit)];
+    }
+
+    public function act(string $action, int $branch, string $phone, int $value, string $body): void
+    {
+        $this->assertAccess($branch, $phone);
+        $pdo = Database::pdo();
+        $pdo->beginTransaction();
+        try {
+            $key = "SendMails:wa-inbox:$branch:$phone";
+            $lock = self::query("SET NOCOUNT ON; DECLARE @r int; EXEC @r=sp_getapplock @Resource=?,
+                @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=3000; SELECT @r", [$key]);
+            $result = $lock->fetchColumn();
+            if ($result === false || (int) $result < 0) {
+                throw new DomainException('Otro operador esta procesando el chat. Intenta nuevamente.');
+            }
+            $lock->closeCursor();
+            $this->assertAccess($branch, $phone);
+            $state = self::state($branch, $phone);
+            $owner = (int) ($state['owner_id'] ?? 0);
+            $latest = (int) $state['latest'];
+            if ($action === 'read') {
+                self::saveRead($this->userId, $branch, $phone, min($latest, $value));
+            } elseif ($action === 'take') {
+                if ($owner !== 0 || $state['is_closed']) {
+                    throw new DomainException('La conversacion ya esta asignada o cerrada.');
+                }
+                self::saveChat($branch, $phone, $this->userId, null);
+            } elseif ($action === 'reply') {
+                if ($owner !== $this->userId || $state['is_closed'] || !$state['can_reply']) {
+                    throw new DomainException('Para responder debes tomar la conversacion y estar dentro de las 24 horas del ultimo mensaje.');
+                }
+                if ($body === '' || mb_strlen($body) > 4096) {
+                    throw new DomainException('Escribe un mensaje de hasta 4096 caracteres.');
+                }
+                $id = WhatsAppBusinessService::sendInboxReply(Settings::whatsapp($branch), $phone, $body);
+                self::query('INSERT INTO dbo.SendMail_WhatsAppReplies(branch_id,phone,user_id,body,provider_id) VALUES(?,?,?,?,?)',
+                    [$branch, $phone, $this->userId, $body, $id]);
+            } elseif (in_array($action, ['close', 'assign'], true)) {
+                if ($owner === 0 || ($owner !== $this->userId && !$this->admin)) {
+                    throw new DomainException('Solo el responsable o un administrador puede gestionar esta asignacion.');
+                }
+                if ($action === 'assign' && !in_array($value, array_column($this->assignees($branch), 'id'), true)) {
+                    throw new DomainException('El operador no tiene acceso a esta sucursal.');
+                }
+                self::saveChat($branch, $phone, $action === 'assign' ? $value : null, $action === 'close' ? $latest : null);
+            } else {
+                throw new DomainException('Accion desconocida.');
+            }
+            $pdo->commit();
+        } catch (Throwable $error) {
+            $pdo->rollBack();
+            throw $error;
+        }
+    }
+
+    public function assignees(int $branch): array
+    {
+        $users = self::query("SELECT u.id,u.full_name FROM dbo.SendMail_Users u
+            WHERE u.is_active=1 AND (u.role='Admin' OR EXISTS (
+                SELECT 1 FROM dbo.SendMail_UserBranches ub JOIN dbo.SendMail_Branches b ON b.id=ub.branch_id
+                WHERE ub.user_id=u.id AND b.is_active=1 AND ub.branch_id=?))
+            ORDER BY u.full_name", [$branch])->fetchAll();
+        return array_map(static fn(array $user): array => ['id' => (int) $user['id'], 'full_name' => $user['full_name']], $users);
+    }
+
+    private static function saveChat(int $branch, string $phone, ?int $owner, ?int $closed): void
+    {
+        $stmt = self::query('UPDATE dbo.SendMail_WhatsAppChats SET owner_id=?, closed_at_event=? WHERE branch_id=? AND phone=?',
+            [$owner, $closed, $branch, $phone]);
+        if (!$stmt->rowCount()) {
+            self::query('INSERT INTO dbo.SendMail_WhatsAppChats(owner_id,closed_at_event,branch_id,phone) VALUES(?,?,?,?)',
+                [$owner, $closed, $branch, $phone]);
+        }
+    }
+
+    private static function saveRead(int $user, int $branch, string $phone, int $event): void
+    {
+        $stmt = self::query('UPDATE dbo.SendMail_WhatsAppReads SET event_id=CASE WHEN event_id>? THEN event_id ELSE ? END
+            WHERE user_id=? AND branch_id=? AND phone=?', [$event, $event, $user, $branch, $phone]);
+        if (!$stmt->rowCount()) {
+            self::query('INSERT INTO dbo.SendMail_WhatsAppReads(event_id,user_id,branch_id,phone) VALUES(?,?,?,?)',
+                [$event, $user, $branch, $phone]);
+        }
+    }
+}

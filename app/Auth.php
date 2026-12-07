@@ -26,6 +26,8 @@ final class Auth
     ];
 
     private const BRANCH_OPTIONAL_PAGES = [
+        'whatsapp_inbox.php',
+        'whatsapp_inbox_api.php',
         'purge.php',
         'branch_select.php',
         'change_password.php',
@@ -212,7 +214,9 @@ final class Auth
             return null;
         }
 
-        $_SESSION['auth_last_activity'] = time();
+        if (self::currentPage() !== 'whatsapp_inbox_api.php' || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+            $_SESSION['auth_last_activity'] = time();
+        }
         return $user;
     }
 

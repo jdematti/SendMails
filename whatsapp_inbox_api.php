@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+require __DIR__ . '/app/bootstrap.php';
+require __DIR__ . '/app/WhatsAppInbox.php';
+
+header('Content-Type: application/json; charset=UTF-8');
+header('Cache-Control: no-store');
+$user = Auth::currentUser();
+$inbox = new WhatsAppInbox((int) $user['id'], Auth::isAdmin());
+$branch = (int) ($_GET['branch'] ?? 0);
+$phone = query_string('phone');
+$action = query_string('action', 'summary');
+$isPost = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
+$csrfValid = !$isPost || csrf_is_valid(post_string('csrf_token'));
+
+session_write_close();
+try {
+    if ($isPost) {
+        if (!$csrfValid) {
+            http_response_code(403);
+            throw new DomainException('La sesion de la pagina vencio. Recarga SendMails.');
+        }
+        $inbox->act($action, $branch, $phone, (int) ($_POST['value'] ?? 0), post_string('body'));
+        $result = ['ok' => true];
+    } elseif (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+        $result = match ($action) {
+            'summary' => $inbox->summary(),
+            'list' => $inbox->conversations(preg_replace('/[^0-9]/', '', query_string('q')), $branch),
+            'thread' => $inbox->thread($branch, $phone, (int) ($_GET['limit'] ?? 50))
+                + ['assignees' => $inbox->assignees($branch)],
+            default => throw new DomainException('Accion desconocida.'),
+        };
+    } else {
+        http_response_code(405);
+        throw new DomainException('Metodo no permitido.');
+    }
+    echo json_encode($result, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+} catch (DomainException | WhatsAppApiException $error) {
+    if (http_response_code() < 400) {
+        http_response_code(422);
+    }
+    echo json_encode(['error' => $error->getMessage()], JSON_INVALID_UTF8_SUBSTITUTE);
+} catch (Throwable $error) {
+    error_log('[SendMails WhatsApp inbox] ' . $error->getMessage());
+    http_response_code(500);
+    echo '{"error":"No se pudo completar la operacion. Si estabas enviando, verifica la entrega antes de reintentar."}';
+}

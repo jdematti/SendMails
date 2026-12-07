@@ -125,6 +125,22 @@ final class WhatsAppBusinessService
         );
     }
 
+    public static function sendInboxReply(array $config, string $phone, string $body): string
+    {
+        self::assertConfigured($config);
+        $response = self::request($config, 'POST', '/' . rawurlencode($config['phone_number_id']) . '/messages', [
+            'messaging_product' => 'whatsapp',
+            'to' => $phone,
+            'type' => 'text',
+            'text' => ['body' => $body],
+        ]);
+        $id = (string) ($response['messages'][0]['id'] ?? '');
+        if ($id === '') {
+            throw new RuntimeException('Meta no devolvio un identificador de mensaje. Verifica la entrega antes de volver a enviar.');
+        }
+        return $id;
+    }
+
     private static function contextValue(array $context, string $variable): string
     {
         $aliases = [
@@ -189,7 +205,7 @@ final class WhatsAppBusinessService
         $raw = curl_exec($handle);
         $curlError = curl_error($handle);
         $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
-        curl_close($handle);
+        unset($handle);
 
         if (!is_string($raw)) {
             throw new WhatsAppApiException('No se pudo conectar con Meta: ' . $curlError, 0);

@@ -68,6 +68,7 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
     <link rel="stylesheet" href="assets/css/app.css">
     <link rel="stylesheet" href="assets/css/agility.css">
     <link rel="stylesheet" href="assets/css/usability.css">
+    <link rel="stylesheet" href="assets/css/whatsapp-inbox.css">
 </head>
 <body>
 <a class="skip-link" href="#mainContent">Ir al contenido</a>
@@ -90,6 +91,9 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
             <?php foreach ($navItems as $href => $label): ?>
                 <a href="<?= e($href) ?>" class="<?= $currentPage === $href && ($href !== 'activity.php' || query_string('kind') === '') ? 'active' : '' ?>" data-wait><?= e($label) ?></a>
             <?php endforeach; ?>
+            <?php if ($currentUser): ?>
+                <a href="whatsapp_inbox.php" class="<?= $currentPage === 'whatsapp_inbox.php' ? 'active' : '' ?>">Bandeja de WhatsApp <span id="wa-unread" hidden></span></a>
+            <?php endif; ?>
 
             <div class="nav-group <?= $isTemplatesActive ? 'open active' : '' ?>" data-nav-group>
                 <button class="nav-group-toggle" type="button" aria-expanded="<?= $isTemplatesActive ? 'true' : 'false' ?>">
@@ -152,6 +156,7 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
             </div>
             <?php if ($currentUser): ?>
                 <div class="topbar-user">
+                    <button class="btn small secondary" id="wa-notifications" type="button" data-user="<?= (int) $currentUser['id'] ?>">Alertas WhatsApp</button>
                     <?php if ($currentBranch): ?>
                         <?php require __DIR__ . '/service_control.php'; ?>
                         <a class="topbar-branch" href="branch_select.php" data-wait title="Cambiar sucursal">
@@ -178,6 +183,10 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
                 </div>
             <?php endif; ?>
         </header>
+        <?php if ($currentUser): ?>
+            <div id="wa-notice" class="wa-notice" role="status" hidden></div>
+            <script src="assets/js/whatsapp-alerts.js" defer></script>
+        <?php endif; ?>
 
         <?php foreach (flashes() as $item): ?>
             <div class="alert <?= e($item['type']) ?>"><?= e($item['message']) ?></div>
