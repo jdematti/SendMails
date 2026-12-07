@@ -1,5 +1,6 @@
 <?php
 $currentPage = basename($_SERVER['SCRIPT_NAME'] ?? '');
+$isWhatsAppInbox = $currentPage === 'whatsapp_inbox.php';
 $currentUser = Auth::currentUser();
 $isAdminUser = Auth::isAdmin();
 $currentBranch = $currentUser && Database::configExists() ? BranchRepository::selected() : null;
@@ -68,9 +69,9 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
     <link rel="stylesheet" href="assets/css/app.css">
     <link rel="stylesheet" href="assets/css/agility.css">
     <link rel="stylesheet" href="assets/css/usability.css">
-    <link rel="stylesheet" href="assets/css/whatsapp-inbox.css">
+    <link rel="stylesheet" href="assets/css/whatsapp-inbox.css?v=<?= (int) filemtime(__DIR__ . '/../../assets/css/whatsapp-inbox.css') ?>">
 </head>
-<body>
+<body<?= $isWhatsAppInbox ? ' class="wa-inbox-page"' : '' ?>>
 <a class="skip-link" href="#mainContent">Ir al contenido</a>
 <div class="app-shell">
     <aside class="sidebar">
@@ -92,7 +93,7 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
                 <a href="<?= e($href) ?>" class="<?= $currentPage === $href && ($href !== 'activity.php' || query_string('kind') === '') ? 'active' : '' ?>" data-wait><?= e($label) ?></a>
             <?php endforeach; ?>
             <?php if ($currentUser): ?>
-                <a href="whatsapp_inbox.php" class="<?= $currentPage === 'whatsapp_inbox.php' ? 'active' : '' ?>">Bandeja de WhatsApp <span id="wa-unread" hidden></span></a>
+                <a href="whatsapp_inbox.php" class="<?= $isWhatsAppInbox ? 'active' : '' ?>">Bandeja de WhatsApp <span id="wa-unread" hidden></span></a>
             <?php endif; ?>
 
             <div class="nav-group <?= $isTemplatesActive ? 'open active' : '' ?>" data-nav-group>

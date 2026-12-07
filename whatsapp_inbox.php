@@ -38,7 +38,7 @@ require __DIR__ . '/app/layout/header.php';
         <p id="wa-error" role="alert" hidden></p>
         <p id="wa-empty" class="wa-empty">Eleg&iacute; un chat para ver sus mensajes.</p>
         <button id="wa-older" class="btn small secondary" type="button" hidden>Ver mensajes anteriores</button>
-        <ol id="wa-messages" class="wa-messages" aria-label="Mensajes" hidden></ol>
+        <ol id="wa-messages" class="wa-messages" aria-label="Mensajes" tabindex="0" hidden></ol>
         <form id="wa-reply" hidden>
             <div id="wa-file-preview" class="wa-file-preview" hidden>
                 <img id="wa-file-image" alt="Vista previa" hidden>
