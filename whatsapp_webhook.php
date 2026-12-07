@@ -41,6 +41,11 @@ $phoneNumberId = trim((string) ($value['metadata']['phone_number_id'] ?? ''));
 $config = Settings::whatsappForWebhook($wabaId, $phoneNumberId);
 
 if (!$config) {
+    error_log(sprintf(
+        '[SendMails WhatsApp] Cuenta no configurada. WABA ID=%s; Phone Number ID=%s',
+        preg_match('/\A[0-9]{1,32}\z/', $wabaId) ? $wabaId : '(ausente o invalido)',
+        preg_match('/\A[0-9]{1,32}\z/', $phoneNumberId) ? $phoneNumberId : '(ausente o invalido)'
+    ));
     http_response_code(403);
     echo 'Cuenta no configurada.';
     exit;
