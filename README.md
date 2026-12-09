@@ -226,3 +226,18 @@ Para ejecutar una corrida manual:
 powershell -ExecutionPolicy Bypass -File .\run_worker.ps1 -Limit 1000
 ```
 "# SendMails" 
+
+
+## Roles configurables y excepciones por usuario
+
+Desde la versión de esquema `20261209-1`, **Configuración → Roles y permisos** permite crear, duplicar y editar roles. En **Usuarios → Editar**, se asigna un rol y se eligen excepciones por acción: **Heredar**, **Permitir** o **Denegar**. La pantalla muestra el permiso efectivo y su origen antes de guardar. El mismo perfil se aplica en todas las sucursales asignadas; tener un permiso no agrega acceso a otra sucursal.
+
+Los permisos separan preparación, envío, programación y control de lotes; campañas/facturas y email/WhatsApp tienen controles independientes. Las comprobaciones se realizan en el servidor, incluso al confirmar borradores compartidos y al invocar directamente las APIs. Las rutas privadas nuevas quedan denegadas hasta incorporarlas al catálogo de acceso. Los permisos se vuelven a cargar en cada petición.
+
+Los usuarios `Admin` actuales conservan su condición de administradores protegidos, con acceso total y sin excepciones. No se puede desactivar o degradar al último administrador activo. Los administradores delegados solo pueden gestionar permisos que poseen y usuarios de sus sucursales; no pueden modificar administradores protegidos. El permiso para administrar usuarios permite asignar roles existentes; administrar roles es un permiso separado.
+
+La migración conserva los accesos actuales: asigna a los usuarios comunes un rol configurable `Usuario` con los permisos operativos existentes. No lo vuelve a completar al repetir una migración. A partir de esa base se pueden crear perfiles más restringidos. Las modificaciones de roles, asignaciones, excepciones y datos de usuario se registran en `dbo.SendMail_AccessAudit`, sin contraseñas ni hashes. La auditoría almacena actor, fecha y valores anteriores/nuevos.
+
+Para activar la actualización, ejecutar `php migrate.php` con `pdo_sqlsrv` habilitado, o el actualizador habitual. Respaldar la base antes de actualizar; una reversión del código requiere restaurar también una versión compatible del esquema. La implementación no ejecuta migraciones automáticamente desde la web.
+
+Validación: `tests/run.ps1 -AccessOnly` comprueba las reglas con una base temporal; `tests/run.ps1 -AccessBrowser` ejecuta integración, compatibilidad de pantallas, roles/excepciones y los flujos de worker/WhatsApp; `tests/run.ps1 -Smoke` incluye el recorrido de roles, excepciones, bloqueo por URL/API y actualización de una sesión existente en `tests/browser_access.cjs`. El entorno de pruebas deshabilita transportes externos. Si PHP CLI no tiene SQL Server habilitado, configurar la extensión compatible con su versión antes de ejecutar la suite; `SENDMAILS_PLAYWRIGHT` acepta la ruta de un paquete Playwright externo al repositorio.

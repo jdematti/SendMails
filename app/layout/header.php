@@ -23,6 +23,7 @@ $invoiceItems = [
 ];
 $configItems = [
     'users.php' => 'Usuarios',
+    'roles.php' => 'Roles y permisos',
     'branches.php' => 'Sucursales',
     'smtp.php' => 'Correo saliente (SMTP)',
     'whatsapp.php' => 'WhatsApp / Meta',
@@ -32,6 +33,11 @@ $configItems = [
 $tailNavItems = [
     'activity.php' => 'Seguimiento de envíos',
 ];
+$navItems = array_filter($navItems, static fn($href)=>AccessPolicy::canPage($href), ARRAY_FILTER_USE_KEY);
+$tailNavItems = array_filter($tailNavItems, static fn($href)=>AccessPolicy::canPage($href), ARRAY_FILTER_USE_KEY);
+$configItems = array_filter($configItems, static fn($href)=>AccessPolicy::canPage($href), ARRAY_FILTER_USE_KEY);
+foreach (['templateItems','campaignItems','invoiceItems'] as $list) $$list=array_values(array_filter($$list, static fn($item)=>AccessPolicy::canPage($item['href'])));
+$displayRole=$currentUser && $currentUser['role']!=='Admin' ? (Access::role((int)($currentUser['role_id']??0))['name']??'Sin rol') : 'Admin';
 $isSubItemActive = static function (array $item) use ($currentPage): bool {
     if ($currentPage === 'activity.php' && isset($item['kind'])) return query_string('kind') === $item['kind'];
     if ($currentPage === 'queue.php' && isset($item['type'])) {
@@ -70,6 +76,8 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
     <link rel="stylesheet" href="assets/css/agility.css">
     <link rel="stylesheet" href="assets/css/usability.css">
     <link rel="stylesheet" href="assets/css/whatsapp-inbox.css?v=<?= (int) filemtime(__DIR__ . '/../../assets/css/whatsapp-inbox.css') ?>">
+<script type="application/json" id="accessPermissions"><?= json_encode($currentUser ? Access::effective($currentUser) : [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+    <script src="assets/js/access.js" defer></script>
 </head>
 <body<?= $isWhatsAppInbox ? ' class="wa-inbox-page"' : '' ?>>
 <a class="skip-link" href="#mainContent">Ir al contenido</a>
@@ -92,11 +100,11 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
             <?php foreach ($navItems as $href => $label): ?>
                 <a href="<?= e($href) ?>" class="<?= $currentPage === $href && ($href !== 'activity.php' || query_string('kind') === '') ? 'active' : '' ?>" data-wait><?= e($label) ?></a>
             <?php endforeach; ?>
-            <?php if ($currentUser): ?>
+            <?php if ($currentUser && Auth::can('inbox.view')): ?>
                 <a href="whatsapp_inbox.php" class="<?= $isWhatsAppInbox ? 'active' : '' ?>">Bandeja de WhatsApp <span id="wa-unread" hidden></span></a>
             <?php endif; ?>
 
-            <div class="nav-group <?= $isTemplatesActive ? 'open active' : '' ?>" data-nav-group>
+            <?php if ($templateItems): ?><div class="nav-group <?= $isTemplatesActive ? 'open active' : '' ?>" data-nav-group>
                 <button class="nav-group-toggle" type="button" aria-expanded="<?= $isTemplatesActive ? 'true' : 'false' ?>">
                     <span>Plantillas</span>
                 </button>
@@ -107,7 +115,8 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
                 </div>
             </div>
 
-            <div class="nav-group <?= $isCampaignsActive ? 'open active' : '' ?>" data-nav-group>
+            <?php endif; ?>
+            <?php if ($campaignItems): ?><div class="nav-group <?= $isCampaignsActive ? 'open active' : '' ?>" data-nav-group>
                 <button class="nav-group-toggle" type="button" aria-expanded="<?= $isCampaignsActive ? 'true' : 'false' ?>">
                     <span>Campañas</span>
                 </button>
@@ -118,7 +127,8 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
                 </div>
             </div>
 
-            <div class="nav-group <?= $isInvoicesActive ? 'open active' : '' ?>" data-nav-group>
+            <?php endif; ?>
+            <?php if ($invoiceItems): ?><div class="nav-group <?= $isInvoicesActive ? 'open active' : '' ?>" data-nav-group>
                 <button class="nav-group-toggle" type="button" aria-expanded="<?= $isInvoicesActive ? 'true' : 'false' ?>">
                     <span>Facturas</span>
                 </button>
@@ -129,11 +139,12 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
                 </div>
             </div>
 
+            <?php endif; ?>
             <?php foreach ($tailNavItems as $href => $label): ?>
                 <a href="<?= e($href) ?>" class="<?= $currentPage === $href && ($href !== 'activity.php' || query_string('kind') === '') ? 'active' : '' ?>" data-wait><?= e($label) ?></a>
             <?php endforeach; ?>
 
-            <?php if ($isAdminUser): ?>
+            <?php if ($configItems): ?>
                 <div class="nav-group <?= $isConfigActive ? 'open active' : '' ?>" data-nav-group>
                     <button class="nav-group-toggle" type="button" aria-expanded="<?= $isConfigActive ? 'true' : 'false' ?>">
                         <span>Configuracion</span>
@@ -157,14 +168,14 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
             </div>
             <?php if ($currentUser): ?>
                 <div class="topbar-user">
-                    <button class="btn small secondary" id="wa-notifications" type="button" data-user="<?= (int) $currentUser['id'] ?>">Alertas WhatsApp</button>
+                    <?php if (Auth::can('inbox.view')): ?><button class="btn small secondary" id="wa-notifications" type="button" data-user="<?= (int) $currentUser['id'] ?>">Alertas WhatsApp</button><?php endif; ?>
                     <?php if ($currentBranch): ?>
-                        <?php require __DIR__ . '/service_control.php'; ?>
+                        <?php if (Auth::can('worker.view')) require __DIR__ . '/service_control.php'; ?>
                         <a class="topbar-branch" href="branch_select.php" data-wait title="Cambiar sucursal">
                             <?= e((string) $currentBranch['name']) ?>
                         </a>
                     <?php endif; ?>
-                    <details class="account-menu"><summary aria-label="Mi cuenta: <?= e($currentUser['full_name']) ?>"><?= e($currentUser['full_name']) ?> · <?= e($currentUser['role']) ?></summary><div class="account-actions">
+                    <details class="account-menu"><summary aria-label="Mi cuenta: <?= e($currentUser['full_name']) ?>"><?= e($currentUser['full_name']) ?> · <?= e($displayRole) ?></summary><div class="account-actions">
                     <a class="topbar-icon-action" href="change_password.php" data-wait title="Cambiar contraseña" aria-label="Cambiar contraseña">Cambiar contraseña
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <circle cx="8" cy="15" r="3"></circle>

@@ -11,6 +11,6 @@ catch (Throwable $e) { $serviceState = ['healthy'=>false,'label'=>'Con error','m
     <p id="serviceDetail" class="alert error"<?= empty($serviceState['detail']) ? ' hidden' : '' ?>><?= e($serviceState['detail'] ?? '') ?></p>
     <p>Este control afecta solo a esta sucursal. Detener deja terminar el mensaje en curso; iniciar retoma los pendientes en la próxima ejecución automática, normalmente dentro de un minuto.</p>
     <p id="serviceNotice" role="status" hidden></p>
-    <div class="actions"><button type="button" id="startService" class="btn">Iniciar</button><button type="button" id="stopService" class="btn danger">Detener</button></div>
+    <div class="actions"><button type="button" id="startService" data-permission="worker.start" class="btn">Iniciar</button><button type="button" id="stopService" data-permission="worker.stop" class="btn danger">Detener</button></div>
 </dialog>
 <script type="application/json" id="serviceInitialState"><?= json_encode($serviceState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>

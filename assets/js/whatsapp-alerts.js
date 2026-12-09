@@ -4,6 +4,7 @@
     const button = document.getElementById('wa-notifications');
     const badge = document.getElementById('wa-unread');
     const notice = document.getElementById('wa-notice');
+    if (!button || !badge || !notice) return;
     const key = 'sendmails.whatsapp.alert.' + button.dataset.user;
     let latest;
     let audio;
@@ -79,7 +80,9 @@
             const data = await response.json();
             const current = BigInt(data.latest);
             const unread = Number(data.unread);
-            badge.textContent = unread;
+            badge.textContent = unread > 99 ? '99+' : unread;
+            badge.setAttribute('aria-label', unread + ' mensajes sin leer');
+            badge.title = unread + ' mensajes sin leer';
             badge.hidden = unread === 0;
             button.textContent = (enabled ? 'Alertas activas' : 'Alertas WhatsApp') + (unread ? ' (' + unread + ')' : '');
             if (latest !== undefined && current > latest) {

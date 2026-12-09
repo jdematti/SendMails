@@ -4,6 +4,18 @@ Fecha de revisión: 2026-09-14. Referencia local para próximos cambios, basada 
 
 Actualización 2026-09-14: se implementaron adjuntos para plantillas de campañas email. Ver detalles en la sección Plantillas y correo. Las observaciones de la revisión inicial siguientes describen el estado anterior a ese cambio.
 
+## Roles y permisos (2026-12-09)
+
+Esta sección reemplaza la descripción histórica de autorización por páginas Admin. `Access.php` define el catálogo de permisos, roles, excepciones, migración y auditoría. `AccessPolicy.php` define rutas privadas y acciones; `Auth::can()` y `Auth::requirePermission()` centralizan consultas y rechazos con HTTP 403. Las páginas y APIs conservan sus controles de sucursal y CSRF. Inicio no consulta ni muestra actividad a usuarios sin `history.view`.
+
+- Un rol configurable por usuario en `SendMail_Users.role_id`; `role` conserva `Admin` como administrador protegido y `Usuario` para los demás. Tablas nuevas: `SendMail_Roles`, `SendMail_Permissions`, `SendMail_RolePermissions`, `SendMail_UserPermissions` y `SendMail_AccessAudit`.
+- Excepciones por usuario: ausencia = heredar, 1 = permitir, 0 = denegar. Son globales para todas las sucursales asignadas; no hay roles por sucursal. Admin protegido conserva acceso total.
+- Esquema `20261209-1`: actualización transaccional e idempotente, conserva accesos operativos existentes y no restaura permisos eliminados. La versión anterior `20261207-2` se actualiza sin ejecutar semillas heredadas.
+- `roles.php` crea/edita/duplica roles con control de revisión. `user_edit.php` guarda datos, rol, excepciones y sucursales en una sola transacción, con auditoría sin hashes/contraseñas. `saveUserBranches` respeta una transacción exterior.
+- La confirmación usa el canal y la programación del borrador persistido, verificando permisos antes de crear colas; preparar no concede enviar. Los controles de interfaz son complementarios a los del servidor.
+- Los delegados no pueden gestionar permisos que no poseen ni modificar administradores protegidos; la asignación de usuarios se restringe a sus propias sucursales.
+- Pruebas nuevas: `tests/access.php` y `tests/browser_access.cjs`, integradas en `tests/run.ps1` (navegador con `-Smoke`). Validación de producción requiere ejecutar la migración con el runtime SQL Server correspondiente. No se deben usar credenciales ni transportes reales para estas pruebas.
+
 ## Estado actual: mejoras de agilidad (2026-09-14)
 
 Esta sección y MEJORAS_Y_DESPLIEGUE.md prevalecen sobre las observaciones históricas siguientes. Se implementaron los cambios en una copia de trabajo aislada porque la instalación habitual apunta a datos reales.
@@ -152,3 +164,8 @@ Observaciones del código, sin correcciones aplicadas ni reproducción contra se
 ## Cómo retomar
 
 Leer esta referencia y los archivos del módulo solicitado. Mantener separados alcance de sucursal, tipo de envío y canal. Verificar tanto creación de cola como procesamiento web/CLI y, si aplica, webhook. Ajustar documentación después de cambios significativos. No guardar credenciales ni datos de clientes en esta referencia.
+
+
+## Bandeja WhatsApp: indicadores y sucursales (2026-12-09)
+
+El contador de mensajes del menú y de cada conversación se muestra en un círculo rojo con texto blanco (99+ para valores mayores; el total se conserva en la descripción accesible). El título de la bandeja muestra `display_phone` de las configuraciones de WhatsApp de las sucursales autorizadas; al elegir una sucursal o conversación se muestra su teléfono. No usa `phone_number_id` como teléfono ni consulta Meta al abrir la pantalla. Cuando no hay un teléfono configurado, conserva el título sin agregar un número. Solo se muestra el selector de sucursales si hay más de una habilitada; con una se conserva su ID en un campo oculto para filtrar las consultas. Los administradores solo ven sucursales activas en este selector.

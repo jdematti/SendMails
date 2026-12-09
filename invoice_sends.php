@@ -116,7 +116,7 @@ require __DIR__ . '/app/layout/header.php';
                 </a>
             <?php endforeach; ?>
         </div>
-        <form method="get" class="actions queue-limit-form" data-wait-form>
+        <form data-access-module="invoice" method="get" class="actions queue-limit-form" data-wait-form>
             <?php if ($status !== ''): ?><input type="hidden" name="status" value="<?= e($status) ?>"><?php endif; ?>
             <div class="field">
                 <label for="limit">Mostrar</label>
@@ -187,7 +187,7 @@ require __DIR__ . '/app/layout/header.php';
                         <div class="table-actions">
                             <a class="btn small secondary" href="queue.php?type=invoices" data-wait>Ver cola</a>
                             <?php if ($canPause): ?>
-                                <form method="post" class="inline-action-form">
+                                <form data-access-module="invoice" method="post" class="inline-action-form">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="batch_id" value="<?= e((string) $batch['id']) ?>">
                                     <input type="hidden" name="action" value="pause">
@@ -195,7 +195,7 @@ require __DIR__ . '/app/layout/header.php';
                                 </form>
                             <?php endif; ?>
                             <?php if ($canResume): ?>
-                                <form method="post" class="inline-action-form">
+                                <form data-access-module="invoice" method="post" class="inline-action-form">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="batch_id" value="<?= e((string) $batch['id']) ?>">
                                     <input type="hidden" name="action" value="resume">
@@ -203,7 +203,7 @@ require __DIR__ . '/app/layout/header.php';
                                 </form>
                             <?php endif; ?>
                             <?php if ($canStop): ?>
-                                <form method="post" class="inline-action-form" onsubmit="return confirm('Detener este envio de facturas? Los pendientes no se enviaran.');">
+                                <form data-access-module="invoice" method="post" class="inline-action-form" onsubmit="return confirm('Detener este envio de facturas? Los pendientes no se enviaran.');">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="batch_id" value="<?= e((string) $batch['id']) ?>">
                                     <input type="hidden" name="action" value="stop">
@@ -211,7 +211,7 @@ require __DIR__ . '/app/layout/header.php';
                                 </form>
                             <?php endif; ?>
                             <?php if ($canDelete): ?>
-                                <form method="post" class="inline-action-form" onsubmit="return confirm('Eliminar este envio de facturas en cola? Esta accion no se puede deshacer.');">
+                                <form data-access-module="invoice" method="post" class="inline-action-form" onsubmit="return confirm('Eliminar este envio de facturas en cola? Esta accion no se puede deshacer.');">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="batch_id" value="<?= e((string) $batch['id']) ?>">
                                     <input type="hidden" name="action" value="delete">
@@ -260,9 +260,9 @@ require __DIR__ . '/app/layout/header.php';
                         <br><span class="muted"><?= e((string) $batch['pending_count']) ?> pendientes · <?= e((string) $batch['total_failed']) ?> fallidos</span>
                     </td>
                     <td><div class="table-actions">
-                        <?php if ($canPause): ?><form method="post" class="inline-action-form"><?= csrf_field() ?><input type="hidden" name="batch_id" value="<?= (int) $batch['id'] ?>"><input type="hidden" name="channel" value="whatsapp"><button class="btn small secondary" name="action" value="pause">Pausar</button></form><?php endif; ?>
-                        <?php if ($canResume): ?><form method="post" class="inline-action-form"><?= csrf_field() ?><input type="hidden" name="batch_id" value="<?= (int) $batch['id'] ?>"><input type="hidden" name="channel" value="whatsapp"><button class="btn small secondary" name="action" value="resume">Reanudar</button></form><?php endif; ?>
-                        <?php if ($canStop): ?><form method="post" class="inline-action-form" onsubmit="return confirm('Detener este envio de facturas por WhatsApp?');"><?= csrf_field() ?><input type="hidden" name="batch_id" value="<?= (int) $batch['id'] ?>"><input type="hidden" name="channel" value="whatsapp"><button class="btn small danger" name="action" value="stop">Detener</button></form><?php endif; ?>
+                        <?php if ($canPause): ?><form data-access-module="invoice" method="post" class="inline-action-form"><?= csrf_field() ?><input type="hidden" name="batch_id" value="<?= (int) $batch['id'] ?>"><input type="hidden" name="channel" value="whatsapp"><button class="btn small secondary" name="action" value="pause">Pausar</button></form><?php endif; ?>
+                        <?php if ($canResume): ?><form data-access-module="invoice" method="post" class="inline-action-form"><?= csrf_field() ?><input type="hidden" name="batch_id" value="<?= (int) $batch['id'] ?>"><input type="hidden" name="channel" value="whatsapp"><button class="btn small secondary" name="action" value="resume">Reanudar</button></form><?php endif; ?>
+                        <?php if ($canStop): ?><form data-access-module="invoice" method="post" class="inline-action-form" onsubmit="return confirm('Detener este envio de facturas por WhatsApp?');"><?= csrf_field() ?><input type="hidden" name="batch_id" value="<?= (int) $batch['id'] ?>"><input type="hidden" name="channel" value="whatsapp"><button class="btn small danger" name="action" value="stop">Detener</button></form><?php endif; ?>
                         <?php if (!$canPause && !$canResume && !$canStop): ?><span class="muted">Sin acciones</span><?php endif; ?>
                     </div></td>
                 </tr>

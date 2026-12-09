@@ -6,13 +6,20 @@ require __DIR__ . '/app/bootstrap.php';
 
 $pageTitle = 'Bandeja de WhatsApp';
 $user = Auth::currentUser();
-$branches = Auth::isAdmin() ? BranchRepository::all() : BranchRepository::forUser((int) $user['id']);
+$branches = Auth::isAdmin() ? BranchRepository::active() : BranchRepository::forUser((int) $user['id']);
+$branchPhones = [];
+foreach ($branches as $branch) {
+    $branchPhones[(int)$branch['id']] = trim((string)(Settings::whatsapp((int)$branch['id'])['display_phone'] ?? ''));
+}
+$accountPhones = array_values(array_unique(array_filter($branchPhones)));
+if ($accountPhones) $pageTitle .= ' · ' . implode(' · ', $accountPhones);
 require __DIR__ . '/app/layout/header.php';
 ?>
 <section class="wa-inbox" id="wa-inbox" data-user="<?= (int) $user['id'] ?>"
-    data-admin="<?= Auth::isAdmin() ? '1' : '0' ?>" data-csrf="<?= e(csrf_token()) ?>">
+    data-admin="<?= Auth::can('inbox.manage') ? '1' : '0' ?>" data-csrf="<?= e(csrf_token()) ?>">
     <aside class="card wa-list-panel" aria-label="Conversaciones">
         <h2>Conversaciones</h2>
+        <?php if (count($branches) > 1): ?>
         <label for="wa-branch">Sucursal</label>
         <select id="wa-branch">
             <option value="0">Todas las sucursales autorizadas</option>
@@ -20,6 +27,9 @@ require __DIR__ . '/app/layout/header.php';
                 <option value="<?= (int) $branch['id'] ?>"><?= e($branch['name']) ?></option>
             <?php endforeach; ?>
         </select>
+        <?php else: ?>
+            <input type="hidden" id="wa-branch" value="<?= (int)($branches[0]['id'] ?? 0) ?>">
+        <?php endif; ?>
         <label for="wa-search">Buscar por tel&eacute;fono</label>
         <input id="wa-search" type="search" inputmode="tel">
         <div id="wa-list" class="wa-list"></div>
@@ -54,5 +64,6 @@ require __DIR__ . '/app/layout/header.php';
         </form>
     </section>
 </section>
+<script type="application/json" id="wa-account-phones"><?= json_encode($branchPhones, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 <script src="assets/js/whatsapp-inbox.js" defer></script>
 <?php require __DIR__ . '/app/layout/footer.php'; ?>

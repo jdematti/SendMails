@@ -17,7 +17,7 @@ final class PurgeRepository
 
     private static function requireAdmin(): void
     {
-        if (!Auth::isAdmin()) throw new RuntimeException('Solo los administradores pueden purgar el historial.');
+        Auth::requirePermission('history.preview');
     }
 
     public static function maxCutoff(): string { return (new DateTimeImmutable('today'))->modify('-90 days')->format('Y-m-d'); }
@@ -129,6 +129,7 @@ final class PurgeRepository
 
     public static function execute(array $preview): array
     {
+        Auth::requirePermission('history.purge');
         self::requireAdmin();
         $user = Auth::currentUser(); $token = (string) ($preview['token'] ?? '');
         if (!preg_match('/^[a-f0-9]{32}$/D',$token) || (int) ($preview['user_id'] ?? 0) !== (int) $user['id']) throw new RuntimeException('Vista previa inválida.');

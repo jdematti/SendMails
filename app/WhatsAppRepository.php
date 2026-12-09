@@ -638,12 +638,16 @@ final class WhatsAppRepository
         try {
             [$branchWhere, $branchParams] = BranchRepository::activeBranchWhere('b');
             $branchSql = $branchWhere !== '' ? ' AND ' . $branchWhere : '';
-            $stmt = $pdo->prepare("SELECT b.status FROM dbo.SendMail_WhatsAppBatches b WITH (UPDLOCK, HOLDLOCK) WHERE b.id = :id $branchSql");
+            $stmt = $pdo->prepare("SELECT b.status,b.source_type FROM dbo.SendMail_WhatsAppBatches b WITH (UPDLOCK, HOLDLOCK) WHERE b.id = :id $branchSql");
             $stmt->execute([':id' => $batchId] + $branchParams);
-            $current = $stmt->fetchColumn();
+            $batch = $stmt->fetch();
+            $current = $batch['status'] ?? null;
             if (!is_string($current) || !in_array($current, $allowed, true)) {
                 throw new RuntimeException('El envio de WhatsApp no admite esa accion en su estado actual.');
             }
+            // Authorize against the persisted source, never a caller-supplied kind.
+            $action=['paused'=>'pause','queued'=>'resume','stopped'=>'stop'][$newStatus];
+            Auth::requirePermission($batch['source_type'].'.whatsapp.'.$action);
             $update = $pdo->prepare(
                 "UPDATE dbo.SendMail_WhatsAppBatches
                  SET status = :status, completed_at = CASE WHEN :status_completed = 'stopped' THEN SYSDATETIME() ELSE completed_at END

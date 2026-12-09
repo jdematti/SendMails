@@ -21,6 +21,7 @@ try {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $action = $input['action'] ?? '';
         if (!in_array($action, ['start','stop'], true)) throw new InvalidArgumentException('Acción inválida.');
+        Auth::requirePermission('worker.' . $action);
         WorkerControl::set($branch, $action === 'start', (int) Auth::currentUser()['id'], (int) ($input['revision'] ?? -1));
     }
     session_write_close();

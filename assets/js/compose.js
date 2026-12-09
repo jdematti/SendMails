@@ -17,6 +17,11 @@
         $('composeNotice').hidden = !message;
     };
     const channels = () => {
+        const kind = config.kind;
+        const channel = form.elements.channel.value;
+        const canSend = ['email','whatsapp'].filter(c => channel === 'both' || channel === c).every(c => config.permissions?.[kind + '.' + c + '.send']);
+        if ($('confirmSend')) { $('confirmSend').hidden = !canSend; $('confirmSend').disabled = !canSend; }
+
         document.querySelectorAll('[data-email-field]').forEach(node => node.hidden = form.elements.channel.value === 'whatsapp');
         document.querySelectorAll('[data-wa-field]').forEach(node => node.hidden = form.elements.channel.value === 'email');
     };

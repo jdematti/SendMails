@@ -36,7 +36,7 @@ final class WhatsAppInbox
               AND j.phone COLLATE Latin1_General_BIN2 NOT LIKE '%[^0-9]%'");
     }
 
-    public function __construct(private readonly int $userId, private readonly bool $admin)
+    public function __construct(private readonly int $userId, private readonly bool $admin, private readonly bool $manage = false)
     {
     }
 
@@ -193,7 +193,7 @@ final class WhatsAppInbox
                     (branch_id,phone,user_id,body,provider_id,attachment_name,attachment_type) VALUES(?,?,?,?,?,?,?)',
                     [$branch, $phone, $this->userId, $body, $id, $file['name'] ?? null, $file['type'] ?? null]);
             } elseif (in_array($action, ['close', 'assign'], true)) {
-                if ($owner === 0 || ($owner !== $this->userId && !$this->admin)) {
+                if ($owner === 0 || ($owner !== $this->userId && !$this->admin && !$this->manage)) {
                     throw new DomainException('Solo el responsable o un administrador puede gestionar esta asignacion.');
                 }
                 if ($action === 'assign' && !in_array($value, array_column($this->assignees($branch), 'id'), true)) {
@@ -240,12 +240,16 @@ final class WhatsAppInbox
 
     public function assignees(int $branch): array
     {
-        $users = self::query("SELECT u.id,u.full_name FROM dbo.SendMail_Users u
+        $users = self::query("SELECT u.* FROM dbo.SendMail_Users u
             WHERE u.is_active=1 AND (u.role='Admin' OR EXISTS (
                 SELECT 1 FROM dbo.SendMail_UserBranches ub JOIN dbo.SendMail_Branches b ON b.id=ub.branch_id
                 WHERE ub.user_id=u.id AND b.is_active=1 AND ub.branch_id=?))
             ORDER BY u.full_name", [$branch])->fetchAll();
-        return array_map(static fn(array $user): array => ['id' => (int) $user['id'], 'full_name' => $user['full_name']], $users);
+        $users=array_filter($users, static function(array $user): bool {
+            $permissions=Access::effective($user);
+            return !empty($permissions['inbox.view']) && !empty($permissions['inbox.reply']);
+        });
+        return array_values(array_map(static fn(array $user): array => ['id' => (int) $user['id'], 'full_name' => $user['full_name']], $users));
     }
 
     private static function saveChat(int $branch, string $phone, ?int $owner, ?int $closed): void

@@ -52,7 +52,7 @@ require __DIR__ . '/app/layout/header.php';
                             <span class="muted"><?= e($item['full_name']) ?></span>
                         </td>
                         <td><?= e($item['email']) ?></td>
-                        <td><span class="status <?= e(strtolower((string) $item['role'])) ?>"><?= e($item['role']) ?></span></td>
+                        <td><span class="status <?= e(strtolower((string) $item['role'])) ?>"><?= e($item['role'] === 'Admin' ? 'Admin' : ($item['role_name'] ?? 'Sin rol')) ?></span></td>
                         <td><span class="status <?= (bool) $item['is_active'] ? 'active' : 'failed' ?>"><?= (bool) $item['is_active'] ? 'activo' : 'inactivo' ?></span></td>
                         <td><a class="btn small secondary" href="user_edit.php?id=<?= e((string) $item['id']) ?>" data-wait>Editar</a></td>
                     </tr>
@@ -65,7 +65,7 @@ require __DIR__ . '/app/layout/header.php';
         </div>
     </div>
 
-    <details class="card disclosure">
+    <?php if (Auth::can('admin.settings')): ?><details class="card disclosure">
         <summary>Configuración de enlaces de recuperación</summary>
         <form method="post" class="form-grid" data-wait-form>
             <?= csrf_field() ?>
@@ -78,7 +78,7 @@ require __DIR__ . '/app/layout/header.php';
                 <button type="submit">Guardar configuracion</button>
             </div>
         </form>
-    </details>
+    </details><?php endif; ?>
 </section>
 
 <?php require __DIR__ . '/app/layout/footer.php'; ?>

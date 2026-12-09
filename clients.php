@@ -60,7 +60,7 @@ require __DIR__ . '/app/layout/header.php';
     <div class="alert error"><?= e($error) ?></div>
 <?php else: ?>
     <section class="card">
-        <form method="get" class="toolbar" data-wait-form>
+        <form data-access-module="clients" method="get" class="toolbar" data-wait-form>
             <div class="field client-search-field">
                 <label for="q">Buscar</label>
                 <input id="q" name="q" value="<?= e($term) ?>" placeholder="Razon social, codigo, email o ID">
@@ -129,7 +129,7 @@ require __DIR__ . '/app/layout/header.php';
                         <td><?= e($client['email']) ?></td>
                         <td><span class="status <?= e($subscriptionClass) ?>"><?= e($subscriptionLabel) ?></span></td>
                         <td>
-                            <form method="post" action="clients.php<?= $currentQuery !== '' ? '?' . e($currentQuery) : '' ?>" class="inline-toggle-form" data-wait-form>
+                            <form data-access-module="clients" method="post" action="clients.php<?= $currentQuery !== '' ? '?' . e($currentQuery) : '' ?>" class="inline-toggle-form" data-wait-form>
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="action" value="toggle_exclusion">
                                 <input type="hidden" name="email" value="<?= e($email) ?>">
@@ -137,7 +137,7 @@ require __DIR__ . '/app/layout/header.php';
                                 <input type="hidden" name="client_code" value="<?= e((string) ($client['codigo_cliente'] ?? '')) ?>">
                                 <input type="hidden" name="client_name" value="<?= e((string) ($client['razon_social'] ?? '')) ?>">
                                 <label class="table-check">
-                                    <input type="checkbox" name="excluded" value="1"<?= checked($isExcluded) ?><?= $normalizedEmail === '' ? ' disabled' : '' ?> onchange="this.form.requestSubmit()">
+                                    <input type="checkbox" name="excluded" value="1"<?= checked($isExcluded) ?><?= ($normalizedEmail === '' || !Auth::can('clients.exclude')) ? ' disabled' : '' ?> onchange="this.form.requestSubmit()">
                                     <span class="status <?= e($deliveryClass) ?>"><?= e($deliveryLabel) ?></span>
                                 </label>
                             </form>

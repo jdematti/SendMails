@@ -116,7 +116,7 @@ require __DIR__ . '/app/layout/header.php';
                 </a>
             <?php endforeach; ?>
         </div>
-        <form method="get" class="actions queue-limit-form" data-wait-form>
+        <form data-access-module="campaign" method="get" class="actions queue-limit-form" data-wait-form>
             <?php if ($status !== ''): ?><input type="hidden" name="status" value="<?= e($status) ?>"><?php endif; ?>
             <div class="field">
                 <label for="limit">Mostrar</label>
@@ -186,7 +186,7 @@ require __DIR__ . '/app/layout/header.php';
                     <td>
                         <div class="table-actions">
                             <?php if ($canPause): ?>
-                                <form method="post" class="inline-action-form">
+                                <form data-access-module="campaign" method="post" class="inline-action-form">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="campaign_id" value="<?= e((string) $campaign['id']) ?>">
                                     <input type="hidden" name="action" value="pause">
@@ -194,7 +194,7 @@ require __DIR__ . '/app/layout/header.php';
                                 </form>
                             <?php endif; ?>
                             <?php if ($canResume): ?>
-                                <form method="post" class="inline-action-form">
+                                <form data-access-module="campaign" method="post" class="inline-action-form">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="campaign_id" value="<?= e((string) $campaign['id']) ?>">
                                     <input type="hidden" name="action" value="resume">
@@ -202,7 +202,7 @@ require __DIR__ . '/app/layout/header.php';
                                 </form>
                             <?php endif; ?>
                             <?php if ($canStop): ?>
-                                <form method="post" class="inline-action-form" onsubmit="return confirm('Detener esta campana? Los pendientes no se enviaran.');">
+                                <form data-access-module="campaign" method="post" class="inline-action-form" onsubmit="return confirm('Detener esta campana? Los pendientes no se enviaran.');">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="campaign_id" value="<?= e((string) $campaign['id']) ?>">
                                     <input type="hidden" name="action" value="stop">
@@ -210,7 +210,7 @@ require __DIR__ . '/app/layout/header.php';
                                 </form>
                             <?php endif; ?>
                             <?php if ($canDelete): ?>
-                                <form method="post" class="inline-action-form" onsubmit="return confirm('Eliminar esta campana en cola? Esta accion no se puede deshacer.');">
+                                <form data-access-module="campaign" method="post" class="inline-action-form" onsubmit="return confirm('Eliminar esta campana en cola? Esta accion no se puede deshacer.');">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="campaign_id" value="<?= e((string) $campaign['id']) ?>">
                                     <input type="hidden" name="action" value="delete">
@@ -262,9 +262,9 @@ require __DIR__ . '/app/layout/header.php';
                         <br><span class="muted"><?= e((string) $campaign['pending_count']) ?> pendientes · <?= e((string) $campaign['total_failed']) ?> fallidos</span>
                     </td>
                     <td><div class="table-actions">
-                        <?php if ($canPause): ?><form method="post" class="inline-action-form"><?= csrf_field() ?><input type="hidden" name="campaign_id" value="<?= (int) $campaign['id'] ?>"><input type="hidden" name="channel" value="whatsapp"><button class="btn small secondary" name="action" value="pause">Pausar</button></form><?php endif; ?>
-                        <?php if ($canResume): ?><form method="post" class="inline-action-form"><?= csrf_field() ?><input type="hidden" name="campaign_id" value="<?= (int) $campaign['id'] ?>"><input type="hidden" name="channel" value="whatsapp"><button class="btn small secondary" name="action" value="resume">Reanudar</button></form><?php endif; ?>
-                        <?php if ($canStop): ?><form method="post" class="inline-action-form" onsubmit="return confirm('Detener esta campaña de WhatsApp?');"><?= csrf_field() ?><input type="hidden" name="campaign_id" value="<?= (int) $campaign['id'] ?>"><input type="hidden" name="channel" value="whatsapp"><button class="btn small danger" name="action" value="stop">Detener</button></form><?php endif; ?>
+                        <?php if ($canPause): ?><form data-access-module="campaign" method="post" class="inline-action-form"><?= csrf_field() ?><input type="hidden" name="campaign_id" value="<?= (int) $campaign['id'] ?>"><input type="hidden" name="channel" value="whatsapp"><button class="btn small secondary" name="action" value="pause">Pausar</button></form><?php endif; ?>
+                        <?php if ($canResume): ?><form data-access-module="campaign" method="post" class="inline-action-form"><?= csrf_field() ?><input type="hidden" name="campaign_id" value="<?= (int) $campaign['id'] ?>"><input type="hidden" name="channel" value="whatsapp"><button class="btn small secondary" name="action" value="resume">Reanudar</button></form><?php endif; ?>
+                        <?php if ($canStop): ?><form data-access-module="campaign" method="post" class="inline-action-form" onsubmit="return confirm('Detener esta campaña de WhatsApp?');"><?= csrf_field() ?><input type="hidden" name="campaign_id" value="<?= (int) $campaign['id'] ?>"><input type="hidden" name="channel" value="whatsapp"><button class="btn small danger" name="action" value="stop">Detener</button></form><?php endif; ?>
                         <?php if (!$canPause && !$canResume && !$canStop): ?><span class="muted">Sin acciones</span><?php endif; ?>
                     </div></td>
                 </tr>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 final class Auth
 {
     private static array $userCache = [];
+    public static function clearCache(): void { self::$userCache=[]; Access::clear(); }
 
     private const PUBLIC_PAGES = [
         'login.php',
@@ -12,17 +13,6 @@ final class Auth
         'reset_password.php',
         'unsubscribe.php',
         'whatsapp_webhook.php',
-    ];
-
-    private const ADMIN_PAGES = [
-        'purge.php',
-        'smtp.php',
-        'config_db.php',
-        'users.php',
-        'user_edit.php',
-        'branches.php',
-        'branch_edit.php',
-        'whatsapp.php',
     ];
 
     private const BRANCH_OPTIONAL_PAGES = [
@@ -35,6 +25,7 @@ final class Auth
         'config_db.php',
         'users.php',
         'user_edit.php',
+        'roles.php',
         'branches.php',
         'branch_edit.php',
         'whatsapp.php',
@@ -76,9 +67,7 @@ final class Auth
             redirect('change_password.php');
         }
 
-        if (in_array($page, self::ADMIN_PAGES, true) && !self::isAdmin()) {
-            self::denyForbidden();
-        }
+        AccessPolicy::enforce($page);
 
         if (!in_array($page, self::BRANCH_OPTIONAL_PAGES, true)
             && !BranchRepository::ensureSelectedForUser((int) $user['id'])) {
@@ -135,6 +124,21 @@ final class Auth
     {
         $user = self::currentUser();
         return $user && (string) $user['role'] === 'Admin';
+    }
+
+    public static function can(string $permission): bool
+    {
+        $user=self::currentUser();
+        if(!$user) return false;
+        return Access::effective($user)[$permission] ?? false;
+    }
+
+    public static function requirePermission(string $permission): void
+    {
+        if($permission!=='' && !self::can($permission)) {
+            http_response_code(403);
+            throw new DomainException('No tienes permiso para realizar esta acción: '.$permission);
+        }
     }
 
     public static function mustChangePassword(?array $user = null): bool

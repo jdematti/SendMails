@@ -114,8 +114,8 @@ foreach($countsBefore as $table=>$count)check((int)$pdo->query("SELECT COUNT(*) 
 $stmt=$pdo->prepare("INSERT INTO dbo.SendMail_Users(username,full_name,email,password_hash,role) OUTPUT INSERTED.id VALUES(:name,'Usuario fixture',:email,'fixture','Usuario')");
 $stmt->execute([':name'=>'purge_user_'.$suffix,':email'=>'purge_'.$suffix.'@example.invalid']);$nonAdmin=(int)$stmt->fetchColumn();
 $_SESSION['auth_user_id']=$nonAdmin;
-rejects(static fn()=>PurgeRepository::preview([]),'administradores');
-rejects(static fn()=>PurgeRepository::execute($preview),'administradores');
+rejects(static fn()=>PurgeRepository::preview([]),'history.preview');
+rejects(static fn()=>PurgeRepository::execute($preview),'history.purge');
 $_SESSION['auth_user_id']=1;
 $beyondLimit=PurgeRepository::LIMIT+1;
 $pdo->exec("INSERT INTO dbo.SendMail_Campaigns(branch_id,template_id,name,send_mode,status,created_at,completed_at)

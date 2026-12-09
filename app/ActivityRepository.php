@@ -140,6 +140,7 @@ final class ActivityRepository
     public static function change(string $kind, string $channel, int $id, string $action): void
     {
         if (!in_array($kind, ['campaign','invoice'], true) || !in_array($channel, ['email','whatsapp'], true)) throw new InvalidArgumentException('Envio invalido.');
+        AccessPolicy::batch($kind, $channel, $action);
         $class = $channel === 'whatsapp' ? WhatsAppRepository::class : ($kind === 'invoice' ? InvoiceRepository::class : QueueRepository::class);
         $suffix = $channel === 'whatsapp' ? 'Batch' : ($kind === 'invoice' ? 'InvoiceBatch' : 'Campaign');
         if (!in_array($action, ['pause','resume','stop'], true)) throw new InvalidArgumentException('Accion invalida.');

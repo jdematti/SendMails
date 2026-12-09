@@ -153,6 +153,7 @@ final class ComposeService
                 throw new RuntimeException('El borrador cambio. Revisalo nuevamente antes de confirmar.');
             }
             $input = $draft['payload']['input']; $review = $draft['payload']['review'];
+            AccessPolicy::send($kind, $input);
             $links = [];
             if ($input['channel'] !== 'whatsapp') {
                 if ($kind === 'campaign') {

@@ -59,7 +59,8 @@ final class BranchRepository
         Schema::ensure();
         $branchIds = array_values(array_unique(array_filter(array_map('intval', $branchIds), static fn (int $id): bool => $id > 0)));
         $pdo = Database::pdo();
-        $pdo->beginTransaction();
+        $ownsTransaction = !$pdo->inTransaction();
+        if ($ownsTransaction) $pdo->beginTransaction();
 
         try {
             $delete = $pdo->prepare('DELETE FROM dbo.SendMail_UserBranches WHERE user_id = :user_id');
@@ -80,10 +81,10 @@ final class BranchRepository
                 }
             }
 
-            $pdo->commit();
+            if ($ownsTransaction) $pdo->commit();
             self::clearSelectedIfInvalid($userId);
         } catch (Throwable $e) {
-            $pdo->rollBack();
+            if ($ownsTransaction && $pdo->inTransaction()) $pdo->rollBack();
             throw $e;
         }
     }

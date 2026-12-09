@@ -8,7 +8,7 @@ require __DIR__ . '/app/WhatsAppInbox.php';
 header('Content-Type: application/json; charset=UTF-8');
 header('Cache-Control: no-store');
 $user = Auth::currentUser();
-$inbox = new WhatsAppInbox((int) $user['id'], Auth::isAdmin());
+$inbox = new WhatsAppInbox((int) $user['id'], Auth::isAdmin(), Auth::can('inbox.manage'));
 $branch = (int) ($_GET['branch'] ?? 0);
 $phone = query_string('phone');
 $action = query_string('action', 'summary');

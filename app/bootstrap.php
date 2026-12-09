@@ -36,6 +36,8 @@ require_once __DIR__ . '/MailerService.php';
 require_once __DIR__ . '/InvoiceMailerService.php';
 require_once __DIR__ . '/WhatsAppMailerService.php';
 require_once __DIR__ . '/UnifiedQueueService.php';
+require_once __DIR__ . '/Access.php';
+require_once __DIR__ . '/AccessPolicy.php';
 require_once __DIR__ . '/Auth.php';
 require_once __DIR__ . '/BulkInsert.php';
 require_once __DIR__ . '/LocalCache.php';
@@ -58,6 +60,13 @@ if (PHP_SAPI !== 'cli' && is_file(STORAGE_PATH . '/maintenance.flag')) {
 }
 try {
     Auth::enforceRequest();
+} catch (DomainException $e) {
+    http_response_code(403);
+    if (stripos((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false || in_array(basename($_SERVER['SCRIPT_NAME'] ?? ''), ['compose_api.php','whatsapp_inbox_api.php','worker_control.php','attachment_preview.php'], true)) {
+        header('Content-Type: application/json; charset=UTF-8');
+        exit(json_encode(['ok'=>false,'error'=>$e->getMessage()], JSON_UNESCAPED_UNICODE));
+    }
+    exit(e($e->getMessage()) . ' <a href="index.php">Volver al inicio</a>');
 } catch (SchemaNotReady $e) {
     http_response_code(503);
     exit(e($e->getMessage()));

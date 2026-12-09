@@ -161,7 +161,7 @@ require __DIR__ . '/app/layout/header.php';
 <p class="hint" data-editor-status><?= !empty($draftContext['id']) ? 'Borrador compartido #' . (int) $draftContext['id'] . ' · guardado' : 'Plantilla publicada / nuevo documento' ?></p>
 <section class="split template-editor-layout">
     <div class="card template-editor-card">
-        <form method="post" class="form-grid" data-wait-form>
+        <form data-access-module="templates.invoice" method="post" class="form-grid" data-wait-form>
             <?= csrf_field() ?>
             <input type="hidden" name="draft_id" value="<?= (int) ($draftContext['id'] ?? 0) ?>">
             <input type="hidden" name="draft_revision" value="<?= (int) ($draftContext['revision'] ?? 0) ?>">

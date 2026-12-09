@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/app/bootstrap.php';
-Auth::requireAdmin();
+Auth::requirePermission('history.preview');
 $pageTitle = 'Purgar historial';
 $pageSubtitle = 'Eliminar historial antiguo de campañas y facturas, con revisión previa.';
 $filters = ['cutoff'=>PurgeRepository::maxCutoff(), 'branch_id'=>0, 'kind'=>'', 'channel'=>''];
@@ -61,7 +61,7 @@ require __DIR__ . '/app/layout/header.php';
         <?php if ($preview['more']): ?><p class="hint">Hay más lotes antiguos. Después de esta operación podés calcular otra vista previa para continuar.</p><?php endif; ?>
         <form method="post" id="purgeConfirm"><?= csrf_field() ?><input type="hidden" name="action" value="confirm"><input type="hidden" name="token" value="<?= e($preview['token']) ?>">
             <label class="purge-ack"><input type="checkbox" name="acknowledge" value="yes" required> Revisé la lista y entiendo que estos registros se eliminarán definitivamente.</label>
-            <button type="submit" class="btn danger" id="confirmPurge">Eliminar <?= (int)$preview['totals']['batches'] ?> lotes de la vista previa</button>
+            <button type="submit" class="btn danger" id="confirmPurge" data-permission="history.purge">Eliminar <?= (int)$preview['totals']['batches'] ?> lotes de la vista previa</button>
         </form>
     <?php else: ?><p>No hay lotes que cumplan estos filtros y la antigüedad mínima.</p><?php endif; ?>
 </section>

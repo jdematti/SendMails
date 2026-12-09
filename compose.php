@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/app/bootstrap.php';
 $composeKind = $composeKind ?? 'campaign';
 $isInvoice = $composeKind === 'invoice';
+Auth::requirePermission($composeKind . '.prepare');
 $pageTitle = $isInvoice ? 'Preparar facturas' : 'Crear campaña';
 $pageSubtitle = 'Seleccioná destinatarios, revisá el mensaje y confirmá el envío.';
 $templates = $isInvoice ? InvoiceRepository::templates(true) : TemplateRepository::all(true);
@@ -12,7 +13,7 @@ $plans = $isInvoice ? [] : ClientRepository::plans();
 $dueDates = $isInvoice ? InvoiceRepository::recentDueDates(12) : [];
 $drafts = DraftRepository::all($composeKind);
 $initial = ['kind' => $composeKind, 'csrf' => csrf_token(), 'branch' => BranchRepository::currentId(),
-    'user' => (int) Auth::currentUser()['id'], 'draft' => (int) query_string('draft', '0'),
+    'permissions'=>array_filter(Access::effective(Auth::currentUser())), 'user' => (int) Auth::currentUser()['id'], 'draft' => (int) query_string('draft', '0'),
     'template' => (int) query_string('template_id', (string) ($templates[0]['id'] ?? 0)), 'now' => date('Y-m-d\TH:i')];
 require __DIR__ . '/app/layout/header.php';
 ?>

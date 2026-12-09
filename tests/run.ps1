@@ -1,4 +1,4 @@
-param([switch]$Browser, [switch]$Smoke)
+param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser)
 $Browser = $Browser -or $Smoke
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
@@ -17,9 +17,31 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la base temporal local.' }
     $created=$true
     $env:SENDMAILS_TEST_DATABASE=$testName
+    if ($AccessOnly) { Run-Php 'access.php'; return }
+    if ($AccessBrowser) {
+        Run-Php 'integration.php'
+        Run-Php 'access.php'
+        Run-Php 'smoke_setup.php'
+        $log=Join-Path $env:TEMP ($testName+'-access-http')
+        $phpExe=(Get-Command php).Source
+        $server=Start-Process -FilePath $phpExe -ArgumentList @('-d',('disable_functions='+$noTransport),'-S','127.0.0.1:8765','tests/smoke_router.php') -WorkingDirectory $project -WindowStyle Hidden -RedirectStandardOutput ($log+'.out') -RedirectStandardError ($log+'.err') -PassThru
+        Start-Sleep -Milliseconds 500
+        if ($server.HasExited) { throw 'No se pudo iniciar el servidor de permisos.' }
+        & node (Join-Path $PSScriptRoot 'browser_smoke.cjs')
+        if ($LASTEXITCODE -ne 0) { throw 'Fallo el smoke test de compatibilidad.' }
+        & node (Join-Path $PSScriptRoot 'browser_access.cjs')
+        if ($LASTEXITCODE -ne 0) { throw 'Fallo el navegador de permisos.' }
+        if (Select-String -LiteralPath ($log+'.err') -Pattern 'PHP (Warning|Fatal|Parse|Deprecated|Notice)' -Quiet) { throw 'PHP registro errores en la prueba de permisos.' }
+        Run-Php 'worker_pipeline.php'
+        Run-Php 'whatsapp_pipeline.php'
+        Run-Php 'whatsapp_inbox.php'
+        Write-Output 'ACCESS BROWSER OK: compatibilidad y permisos, sin errores PHP.'
+        return
+    }
     Run-Php 'campaign_attachments_test.php'
     Run-Php 'invoice_selection.php'
     Run-Php 'integration.php'
+    Run-Php 'access.php'
     Run-Php 'invoice_select_all.php'
     Run-Php 'campaign_select_all.php'
     Run-Php 'mixed_collations.php'
@@ -61,6 +83,8 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Fallo el smoke test completo.' }
             & node (Join-Path $PSScriptRoot 'browser_usability.cjs') --verify --smoke
             if ($LASTEXITCODE -ne 0) { throw 'Fallo la revision de usabilidad.' }
+            & node (Join-Path $PSScriptRoot 'browser_access.cjs')
+            if ($LASTEXITCODE -ne 0) { throw 'Fallo la prueba de roles y permisos en navegador.' }
             if (Select-String -LiteralPath ($log+'-smoke.err') -Pattern 'PHP (Warning|Fatal|Parse|Deprecated|Notice)' -Quiet) {
                 throw ('PHP registro errores durante el smoke test: '+$log+'-smoke.err')
             }

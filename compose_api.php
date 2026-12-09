@@ -13,6 +13,7 @@ try {
     }
     $kind = (string) ($request['kind'] ?? '');
     if (!in_array($kind, ['campaign', 'invoice'], true)) throw new InvalidArgumentException('Tipo de envio invalido.');
+    Auth::requirePermission($kind . '.prepare');
     $input = ComposeService::input(is_array($request['input'] ?? null) ? $request['input'] : []);
     $id = max(0, (int) ($request['id'] ?? 0));
     $revision = max(0, (int) ($request['revision'] ?? 0));

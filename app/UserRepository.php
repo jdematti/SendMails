@@ -8,7 +8,7 @@ final class UserRepository
     {
         Schema::ensure();
         return Database::pdo()
-            ->query('SELECT id, username, full_name, email, role, is_active FROM dbo.SendMail_Users ORDER BY is_active DESC, role ASC, username ASC')
+            ->query('SELECT u.id, u.username, u.full_name, u.email, u.role, u.is_active, r.name AS role_name FROM dbo.SendMail_Users u LEFT JOIN dbo.SendMail_Roles r ON r.id=u.role_id ORDER BY u.is_active DESC, u.role ASC, u.username ASC')
             ->fetchAll();
     }
 
@@ -54,13 +54,14 @@ final class UserRepository
     public static function create(string $username, string $fullName, string $email, string $role, string $password, bool $mustChangePassword): int
     {
         Schema::ensure();
+        if ($role === 'Admin' && Auth::currentUser() && !Auth::isAdmin()) throw new RuntimeException('Solo un administrador protegido puede asignar Admin.');
         self::validateUserData($username, $fullName, $email, $role);
         self::validatePassword($password);
 
         $stmt = Database::pdo()->prepare(
-            'INSERT INTO dbo.SendMail_Users (username, full_name, email, role, password_hash, must_change_password)
+            'INSERT INTO dbo.SendMail_Users (username, full_name, email, role, password_hash, must_change_password, role_id)
              OUTPUT INSERTED.id
-             VALUES (:username, :full_name, :email, :role, :password_hash, :must_change_password)'
+             VALUES (:username, :full_name, :email, :role, :password_hash, :must_change_password, (SELECT id FROM dbo.SendMail_Roles WHERE name=N\'Usuario\'))'
         );
         $stmt->execute([
             ':username' => trim($username),
@@ -77,6 +78,7 @@ final class UserRepository
     public static function update(int $id, string $username, string $fullName, string $email, string $role, bool $isActive): void
     {
         Schema::ensure();
+        if ($role === 'Admin' && Auth::currentUser() && !Auth::isAdmin()) throw new RuntimeException('Solo un administrador protegido puede asignar Admin.');
         self::validateUserData($username, $fullName, $email, $role);
         self::assertCanChangeRoleOrStatus($id, $role, $isActive);
 
@@ -103,6 +105,7 @@ final class UserRepository
     public static function setPassword(int $id, string $password, bool $mustChangePassword): void
     {
         Schema::ensure();
+        if (Auth::currentUser() && !Auth::isAdmin() && (self::find($id)['role'] ?? '') === 'Admin') throw new RuntimeException('No puedes modificar al administrador protegido.');
         self::validatePassword($password);
 
         $stmt = Database::pdo()->prepare(
@@ -217,7 +220,7 @@ final class UserRepository
     {
         Schema::ensure();
         return (int) Database::pdo()
-            ->query("SELECT COUNT(*) FROM dbo.SendMail_Users WHERE is_active = 1 AND role = 'Admin'")
+            ->query("SELECT COUNT(*) FROM dbo.SendMail_Users WITH (UPDLOCK,HOLDLOCK) WHERE is_active = 1 AND role = 'Admin'")
             ->fetchColumn();
     }
 
@@ -250,6 +253,7 @@ final class UserRepository
             throw new RuntimeException('Usuario no encontrado.');
         }
 
+        if ($current['role'] === 'Admin' && Auth::currentUser() && !Auth::isAdmin()) throw new RuntimeException('No puedes modificar al administrador protegido.');
         if ((string) $current['role'] !== 'Admin') {
             return;
         }

@@ -5,6 +5,14 @@
     const root = byId('inbox');
     const list = byId('list'), messages = byId('messages'), actions = byId('actions'), form = byId('reply');
     const body = byId('body'), error = byId('error'), search = byId('search'), branch = byId('branch');
+    const accountPhones = JSON.parse(byId('account-phones')?.textContent || '{}');
+    function updateAccountTitle(branchId = branch.value) {
+        const phones = String(branchId) === '0' ? Object.values(accountPhones) : [accountPhones[branchId]];
+        const numbers = [...new Set(phones.filter(Boolean))];
+        const title = 'Bandeja de WhatsApp' + (numbers.length ? ' · ' + numbers.join(' · ') : '');
+        document.querySelector('.topbar h1').textContent = title;
+        document.title = title + ' | SendMails';
+    }
     const older = byId('older');
     const fileInput = byId('file');
     const fileImage = byId('file-image');
@@ -62,7 +70,7 @@
                 (row.clients?.length ? '+' + row.phone + ' · ' : '') + row.branch_name));
             chat.append(element('span', initials(label), 'wa-avatar'), details);
             if (Number(row.unread)) {
-                const count = element('span', String(row.unread), 'wa-count');
+                const count = element('span', Number(row.unread) > 99 ? '99+' : String(row.unread), 'wa-count');
                 count.setAttribute('aria-label', row.unread + ' mensajes sin leer');
                 chat.append(count);
             }
@@ -70,6 +78,7 @@
                 root.classList.add('wa-chat-open');
                 if (active?.phone === row.phone && active?.branch == row.branch_id) return;
                 active = {branch: row.branch_id, phone: row.phone};
+                updateAccountTitle(row.branch_id);
                 marked = '0';
                 limit = 50;
                 older.hidden = true;
@@ -129,6 +138,7 @@
     }
 
     function actionButton(label, action, values) {
+        if (window.sendMailsCan && !window.sendMailsCan('inbox.' + action)) return;
         const button = element('button', label, 'btn small secondary');
         button.type = 'button';
         button.addEventListener('click', () => act(action, values?.()));
@@ -150,7 +160,7 @@
         if (!closed && mine && !state.can_reply) {
             byId('state').append(' · La ventana de 24 horas para enviar texto libre venció.');
         }
-        form.hidden = closed || !mine || !state.can_reply;
+        form.hidden = closed || !mine || !state.can_reply || (window.sendMailsCan && !window.sendMailsCan('inbox.reply'));
         const controlState = JSON.stringify([closed, owner, thread.assignees]);
         if (controls !== controlState) {
             controls = controlState;
@@ -273,7 +283,7 @@
         clearTimeout(debounce);
         debounce = setTimeout(() => loadList().catch(e => showError(e.message)), 250);
     });
-    branch.addEventListener('change', () => loadList().catch(e => showError(e.message)));
+    branch.addEventListener('change', () => { updateAccountTitle(); loadList().catch(e => showError(e.message)); });
     const update = () => refresh().catch(e => showError(e.message));
     update();
     setInterval(() => { if (!document.hidden) update(); }, 8000);

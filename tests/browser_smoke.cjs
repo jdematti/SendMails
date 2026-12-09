@@ -80,7 +80,7 @@ async function login(page,user,password) {
         const pages=['index.php','clients.php','clients.php?q=00001&limit=50','templates.php','template_edit.php','template_edit.php?id=1',
             'invoice_templates.php','invoice_template_edit.php','invoice_template_edit.php?id=1','whatsapp_templates.php',
             'send.php','campaigns.php','invoices.php','invoice_sends.php','activity.php','activity.php?kind=campaign',
-            'activity.php?kind=invoice','queue.php','invoice_queue.php','logs.php','users.php','user_edit.php','user_edit.php?id=1',
+            'activity.php?kind=invoice','queue.php','invoice_queue.php','logs.php','roles.php','users.php','user_edit.php','user_edit.php?id=1',
             'branches.php','branch_edit.php','branch_edit.php?id=1','smtp.php','whatsapp.php','config_db.php','purge.php','change_password.php','branch_select.php'];
         for(const url of pages) await step('Pantalla administrador: '+url,async()=>{
             await open(page,url);

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Schema
 {
-    public const VERSION = '20261207-2';
+    public const VERSION = '20261209-1';
     private static bool $checked = false;
     private static bool $migrating = false;
 
@@ -36,13 +36,15 @@ final class Schema
                 $version = $pdo->query("SELECT setting_value FROM dbo.SendMail_Settings WHERE setting_key = 'schema_version'")->fetchColumn();
             }
             if ($version !== self::VERSION) {
-                if (!in_array($version, ['20260914-1', '20260914-2', '20261207-1'], true)) {
+                if (!in_array($version, ['20260914-1', '20260914-2', '20261207-1', '20261207-2'], true)) {
                     self::applyLegacy($version === null && !$pdo->query("SELECT OBJECT_ID('dbo.SendMail_Users', 'U')")->fetchColumn());
                     AgilityMigration::run($pdo);
                 }
                 PurgeMigration::run($pdo);
                 require_once __DIR__ . '/WhatsAppInbox.php';
                 WhatsAppInbox::migrate($pdo);
+                require_once __DIR__ . '/Access.php';
+                Access::migrate($pdo);
                 $stmt = $pdo->prepare("UPDATE dbo.SendMail_Settings SET setting_value=:version, updated_at=SYSDATETIME() WHERE setting_key='schema_version'");
                 $stmt->execute([':version' => self::VERSION]);
                 if (!$stmt->rowCount()) {

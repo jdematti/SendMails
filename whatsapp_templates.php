@@ -48,8 +48,8 @@ require __DIR__ . '/app/layout/header.php';
             <p class="hint">MARKETING se usa para campañas. UTILITY se usa para facturas. Solo aparecen al enviar cuando estan aprobadas, activas y con todas sus variables asignadas.</p>
         </div>
         <div class="actions">
-            <?php if (Auth::isAdmin()): ?><a class="btn secondary" href="whatsapp.php" data-wait>Configurar Meta</a><?php endif; ?>
-            <form method="post" data-wait-form>
+            <?php if (Auth::can('admin.meta')): ?><a class="btn secondary" href="whatsapp.php" data-wait>Configurar Meta</a><?php endif; ?>
+            <form data-access-module="templates.whatsapp" method="post" data-wait-form>
                 <?= csrf_field() ?>
                 <button type="submit" name="action" value="sync">Sincronizar desde Meta</button>
             </form>
@@ -82,7 +82,7 @@ require __DIR__ . '/app/layout/header.php';
                     </td>
                     <td><label><input form="<?= e($formId) ?>" type="checkbox" name="is_active" value="1"<?= checked(!empty($template['is_active'])) ?>> Activa</label></td>
                     <td>
-                        <form id="<?= e($formId) ?>" method="post" data-wait-form>
+                        <form data-access-module="templates.whatsapp" id="<?= e($formId) ?>" method="post" data-wait-form>
                             <?= csrf_field() ?>
                             <input type="hidden" name="template_id" value="<?= (int) $template['id'] ?>">
                             <button class="btn small secondary" type="submit" name="action" value="save_mapping">Guardar</button>
