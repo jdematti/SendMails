@@ -16,7 +16,7 @@ $classified=ComposeService::classify('campaign',[
     ['email'=>'ok@example.invalid','telefono_movil'=>'5491100000002'],
     ['email'=>'ok@example.invalid','telefono_movil'=>'5491100000002']], 'both',
     ['blocked@example.invalid'=>true],['5491100000001'=>true]);
-check($classified['counts']===['selected'=>4,'email'=>1,'whatsapp'=>1,'email_invalid'=>1,'email_excluded'=>1,'email_duplicates'=>1,'phone_invalid'=>1,'phone_excluded'=>1,'phone_duplicates'=>1], 'Resumen exacto de exclusiones');
+check($classified['counts']===['selected'=>4,'email'=>1,'whatsapp'=>1,'email_invalid'=>1,'email_excluded'=>1,'email_duplicates'=>1,'email_not_authorized'=>0,'phone_not_authorized'=>0,'phone_invalid'=>1,'phone_excluded'=>1,'phone_duplicates'=>1], 'Resumen exacto de exclusiones');
 Settings::saveWhatsapp(['graph_version'=>'v25.0','waba_id'=>'fixture','phone_number_id'=>'fixture','access_token'=>'fixture-only','is_enabled'=>true],1);
 $stmt=$pdo->prepare("INSERT INTO dbo.SendMail_WhatsAppTemplates(branch_id,meta_template_id,name,language,category,status,components_json,body_variables_json,is_active)
     OUTPUT INSERTED.id VALUES(1,:meta,'fixture_template','es_AR','MARKETING','APPROVED',:components,'[]',1)");

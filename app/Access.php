@@ -10,6 +10,7 @@ final class Access
     public static function catalog(): array
     {
         $groups = [
+            'prospects'=>['Contactos potenciales', ['view'=>'Consultar y seleccionar para campañas','create'=>'Crear contactos','edit'=>'Editar contactos y autorizaciones','import'=>'Importar contactos']],
             'clients'=>['Clientes', ['view'=>'Consultar','exclude'=>'Gestionar exclusiones']],
             'campaign'=>['Campañas', ['view'=>'Consultar','prepare'=>'Preparar borradores']],
             'invoice'=>['Facturas', ['view'=>'Consultar','prepare'=>'Preparar borradores','export'=>'Exportar']],
@@ -61,7 +62,7 @@ final class Access
             $pdo->exec("INSERT dbo.SendMail_Roles(name) VALUES (N'Usuario');");
             $id=(int)$pdo->query("SELECT id FROM dbo.SendMail_Roles WHERE name=N'Usuario'")->fetchColumn();
             foreach (self::catalog() as $code=>$unused) {
-                if (str_starts_with($code,'admin.') || in_array($code,['history.preview','history.purge','inbox.manage'],true)) continue;
+                if (str_starts_with($code,'admin.') || str_starts_with($code,'prospects.') || in_array($code,['history.preview','history.purge','inbox.manage'],true)) continue;
                 $s=$pdo->prepare('INSERT dbo.SendMail_RolePermissions(role_id,permission) VALUES (?,?)'); $s->execute([$id,$code]);
             }
             $s=$pdo->prepare("UPDATE dbo.SendMail_Users SET role_id=? WHERE role='Usuario'"); $s->execute([$id]);

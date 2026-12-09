@@ -81,8 +81,9 @@ final class MailerService
             $subject = self::render(repair_mojibake((string) $item['subject']), $context);
             $html = self::renderCampaignHtml(repair_mojibake((string) $item['html_body']), $context);
 
-            if (UnsubscribeRepository::isUnsubscribed((string) $item['email_to'], (int) ($item['branch_id'] ?? 0))) {
-                $message = 'Destinatario dado de baja.';
+            $prospectAllowed=ProspectRepository::deliveryAllowed($context,(int)($item['branch_id']??0),'email',(string)$item['email_to']);
+            if (!$prospectAllowed || UnsubscribeRepository::isUnsubscribed((string) $item['email_to'], (int) ($item['branch_id'] ?? 0))) {
+                $message = $prospectAllowed ? 'Destinatario dado de baja.' : 'Contacto potencial inactivo, modificado o sin autorización de email.';
                 QueueRepository::markSkipped((int) $item['id'], $message);
                 QueueRepository::insertLog([
                     'branch_id' => $item['branch_id'] ?? null,

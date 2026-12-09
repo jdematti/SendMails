@@ -6,8 +6,8 @@ Guia de los nuevos flujos, actualizacion y pruebas: [MEJORAS_Y_DESPLIEGUE.md](ME
 
 ## Requisitos
 
-- PHP 7.4 o superior.
-- Extension `pdo_sqlsrv` habilitada.
+- PHP 8.2 o superior (64 bits).
+- Extensión `pdo_sqlsrv` habilitada. Para Excel: `gd`, `zip`, `mbstring`, `dom`, `simplexml`, `xmlreader`, `xmlwriter` y las demás extensiones verificadas por Composer.
 - Composer.
 - SQL Server para la base central y las bases de origen. La paginacion usa ROW_NUMBER, sin depender de OFFSET/FETCH.
 - Acceso a la base central `SendMails`.
@@ -250,3 +250,24 @@ Corrección de compatibilidad `20261209-2`: si una instalación antigua no tiene
 Desde el esquema `20261209-3`, abrir una conversación con la pestaña visible marca sus mensajes como leídos para todos los usuarios con acceso a esa sucursal. Se actualizan el contador del chat y el contador general; las demás sesiones lo reflejan en el siguiente refresco automático, normalmente dentro de 8 segundos mientras están visibles. Un mensaje nuevo vuelve a quedar pendiente para todos. La lectura no modifica otras sucursales, aunque compartan el mismo teléfono, ni equivale a tomar o cerrar la conversación.
 
 La migración crea `SendMail_WhatsAppBranchReads` y toma, por sucursal/teléfono, el mayor mensaje leído del historial individual. Conserva la tabla histórica y no vuelve a importarla en migraciones posteriores. Los permisos y asignaciones de sucursales se mantienen. Publicar con el actualizador habitual; requiere migración. Verificación focalizada: `tests/run.ps1 -InboxOnly` (base temporal, sin envíos externos).
+
+
+## Contactos potenciales y campañas (esquema 20261209-4)
+
+La página **Contactos potenciales** del menú mantiene una agenda central separada de los clientes de las bases operativas. Cada contacto pertenece a una sucursal y puede tener nombre (opcional), teléfono, email, etiquetas, origen, observaciones, estado activo y autorización independiente para email/WhatsApp. Se requiere al menos teléfono o email. Los teléfonos se guardan en formato internacional con `+`; para otro país se debe indicar su código explícitamente. Los emails se normalizan a minúsculas. No se permite repetir email ni teléfono entre potenciales de la misma sucursal; la importación omite duplicados y no actualiza ni reactiva registros existentes.
+
+**Permisos:** `prospects.view` permite consultar y seleccionar; `prospects.create`, crear manualmente; `prospects.edit`, editar datos/autorizaciones/estado; `prospects.import`, importar. Las páginas requieren además consulta. Los permisos nuevos no se conceden automáticamente a los roles existentes ni al rol Usuario inicial; Admin protegido conserva acceso total. Un administrador debe habilitarlos en **Roles y permisos** o mediante excepciones por usuario. Preparar y enviar siguen requiriendo los permisos de campaña/canal existentes.
+
+**Carga manual:** abrir Nuevo contacto, completar teléfono o email, registrar origen y autorizaciones y guardar. Sin nombre se usa teléfono/email. Desactivar conserva el contacto y lo excluye de nuevas campañas. La edición detecta cambios concurrentes. No se permite eliminar una sucursal con potenciales asociados.
+
+**Importación:** admite CSV (coma, punto y coma o tabulador), XLSX y XLS. Máximo 5 MB y 5.000 filas de datos; también aplica el límite de carga de PHP. Excel usa la primera hoja (hasta 52 columnas), no evalúa ni acepta fórmulas y limita el tamaño descomprimido. Los teléfonos deben guardarse como texto para no perder códigos/ceros. Encabezados recomendados: `nombre,email,telefono,etiquetas,origen,observaciones,autoriza_email,autoriza_whatsapp`. Solo una columna de teléfono o email es obligatoria. Las autorizaciones aceptan sí/no, 1/0, true/false; sin autorización el canal queda deshabilitado. Los valores globales del formulario solo se usan si falta la columna correspondiente.
+
+La vista previa muestra nuevos válidos, duplicados y errores por fila (hasta 100 errores y 30 contactos de muestra). No escribe contactos. La confirmación guarda todos los válidos en una transacción; la vista previa está vinculada a sesión, usuario y sucursal y vence en 15 minutos. Los duplicados sobrevenidos al confirmar se omiten. Los archivos subidos no se conservan en la aplicación. El lector Excel es [PhpSpreadsheet](https://phpspreadsheet.readthedocs.io/en/stable/topics/reading-files/), fijado en Composer con plataforma PHP 8.2.12.
+
+**Campañas:** desde la agenda, Crear campaña con potenciales conserva los filtros de búsqueda/etiqueta. También se puede elegir Contactos potenciales en Destinatarios del compositor. La búsqueda muestra activos habilitados para el canal elegido. Al cambiar de origen se vacía la selección; no se mezclan IDs de clientes y potenciales. Se admite selección por página o todos los resultados (hasta 20.000). Para esta fuente no se agregan emails manuales. La revisión descuenta contactos sin autorización, bajas/exclusiones y duplicados, y permite los envíos de email, WhatsApp o ambos con las plantillas y programación existentes.
+
+Se revalidan permisos, sucursal, estado y versión de contactos al confirmar. Si cambió un contacto o una autorización después de revisar, se debe revisar otra vez. El worker vuelve a comprobar autorización, estado y dirección de los potenciales antes de entregar cada pendiente; una revocación también omite los pendientes ya encolados. Los destinatarios conservan `prospect:<id>` y sus datos en el historial/snapshot del envío. No se consulta la base operativa de clientes al abrir o buscar campañas de potenciales.
+
+**Actualización:** respaldar la base y ejecutar `actualizar_produccion.cmd`; incluye Composer y la migración `20261209-4`, que crea `SendMail_Prospects` y sus índices sin modificar clientes ni usuarios existentes. Si faltan extensiones PHP, Composer lo indicará y el sitio permanecerá en mantenimiento hasta completar el actualizador. Las pruebas usan datos temporales y transportes deshabilitados: `tests/run.ps1 -ProspectsOnly`, `-AccessBrowser` o la suite `-Smoke`.
+
+Observación de dependencias: al incorporar Excel, `composer audit` informó ocho avisos preexistentes sobre PHPMailer 6.10. Esta función no cambia su versión mayor; su actualización requiere una revisión separada del transporte de correo.

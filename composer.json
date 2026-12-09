@@ -1,6 +1,12 @@
 {
     "license": "proprietary",
     "require": {
-        "phpmailer/phpmailer": "^6.10"
+        "phpmailer/phpmailer": "^6.10",
+        "phpoffice/phpspreadsheet": "^5.12"
+    },
+    "config": {
+        "platform": {
+            "php": "8.2.12"
+        }
     }
 }

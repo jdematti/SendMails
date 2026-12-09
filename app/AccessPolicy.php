@@ -11,6 +11,7 @@ final class AccessPolicy
             'users.php'=>'admin.users','user_edit.php'=>'admin.users','roles.php'=>'admin.roles',
             'branches.php'=>'admin.branches','branch_edit.php'=>'admin.branches','smtp.php'=>'admin.smtp',
             'whatsapp.php'=>'admin.meta','config_db.php'=>'admin.database','purge.php'=>'history.preview',
+            'prospects.php'=>'prospects.view','prospect_edit.php'=>'prospects.view','prospect_import.php'=>'prospects.view',
             'clients.php'=>'clients.view','send.php'=>'campaign.prepare','invoices.php'=>'invoice.prepare',
             'compose.php'=>'campaign.prepare','compose_api.php'=>'',
             'templates.php'=>'templates.campaign.view','template_edit.php'=>'templates.campaign.view',
@@ -31,6 +32,9 @@ final class AccessPolicy
     public static function enforce(string $page): void {
         $permission=self::pagePermission($page);
         Auth::requirePermission($permission??'__unknown_route');
+        if(in_array($page,['send.php','compose.php'],true) && query_string('source')==='prospects') Auth::requirePermission('prospects.view');
+        if($page==='prospect_import.php') Auth::requirePermission('prospects.import');
+        if($page==='prospect_edit.php') Auth::requirePermission((int)query_string('id')>0?'prospects.edit':'prospects.create');
         $post=($_SERVER['REQUEST_METHOD']??'GET')==='POST';
         if(!$post) return;
         $action=post_string('action');

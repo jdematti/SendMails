@@ -33,15 +33,16 @@ final class WhatsAppMailerService
                 }
                 $branchId = (int) $item['branch_id'];
                 $phone = (string) $item['phone_to'];
+                $prospectAllowed=ProspectRepository::deliveryAllowed($context,$branchId,'whatsapp',$phone);
                 if ((string) $item['source_type'] === WhatsAppRepository::SOURCE_CAMPAIGN
-                    && WhatsAppRepository::isOptedOut($branchId, $phone, WhatsAppRepository::SOURCE_CAMPAIGN)) {
-                    WhatsAppRepository::markSkipped($queueId, 'Destinatario dado de baja por WhatsApp.');
+                    && (!$prospectAllowed || WhatsAppRepository::isOptedOut($branchId, $phone, WhatsAppRepository::SOURCE_CAMPAIGN))) {
+                    WhatsAppRepository::markSkipped($queueId, $prospectAllowed ? 'Destinatario dado de baja por WhatsApp.' : 'Contacto potencial inactivo, modificado o sin autorización de WhatsApp.');
                     $summary['skipped']++;
                     continue;
                 }
 
                 $config = Settings::whatsapp($branchId);
-                $response = WhatsAppBusinessService::sendTemplate($config, $phone, $item, $context);
+                $response = WhatsAppBusinessService::sendTemplate($config, '+' . ltrim($phone,'+'), $item, $context);
                 $providerId = trim((string) ($response['messages'][0]['id'] ?? ''));
                 if ($providerId === '') {
                     throw new RuntimeException('Meta acepto la solicitud sin devolver un identificador de mensaje.');

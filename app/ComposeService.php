@@ -16,6 +16,9 @@ final class ComposeService
             $result[$key] = array_values(array_unique(array_map('strval', array_filter($values, 'is_scalar'))));
         }
         if (count($result['ids']) > 20000 || count($result['plans']) > 100) throw new InvalidArgumentException('La seleccion supera el limite permitido.');
+        $result['recipient_source']=$data['recipient_source']??'clients';
+        if(!in_array($result['recipient_source'],['clients','prospects'],true)) throw new InvalidArgumentException('Origen de destinatarios inválido.');
+        $result['tag']=is_scalar($data['tag']??'')?mb_substr(trim((string)($data['tag']??'')),0,150):'';
         $result['invoice_scope'] = ($data['invoice_scope'] ?? '') === 'mass' ? 'mass' : 'reminder';
         $result['include_sent'] = !empty($data['include_sent']);
         $result['name'] = mb_substr($result['name'], 0, 150);
@@ -29,7 +32,12 @@ final class ComposeService
 
     public static function search(string $kind, array $input, int $page = 1, bool $idsOnly = false): array
     {
-        if ($kind === 'campaign') return ClientRepository::page($input['q'], $input['plans'], $page, $idsOnly, false);
+        if ($kind === 'campaign') {
+            if(($input['recipient_source']??'clients')==='prospects') return ProspectRepository::page($input['q'],$input['tag']??'',$page,$idsOnly,true,$input['channel']);
+            $result=ClientRepository::page($input['q'], $input['plans'], $page, $idsOnly, false);
+            if(!$idsOnly) $result['plans']=ClientRepository::plans();
+            return $result;
+        }
         if ($input['due_date'] === '') return $idsOnly ? [] : ['rows' => [], 'total' => 0, 'page' => 1, 'size' => 50];
         $filters = self::invoiceFilters($input);
         if ($idsOnly) return InvoiceRepository::matchingIds($input['due_date'], $input['status'], $input['include_sent'], $filters, $input['channel'], false);
@@ -42,6 +50,10 @@ final class ComposeService
     private static function recipients(string $kind, array $input, array $template): array
     {
         if ($kind === 'campaign') {
+            if(($input['recipient_source']??'clients')==='prospects') {
+                if(trim($input['manual_emails'])!=='') throw new InvalidArgumentException('Con potenciales, seleccioná los emails desde la agenda; no se admiten emails manuales.');
+                return ProspectRepository::selected($input['ids']);
+            }
             $rows = ClientRepository::findByOids($input['ids']);
             if ($input['channel'] !== 'whatsapp') {
                 foreach (preg_split('/[\s,;]+/', $input['manual_emails'], -1, PREG_SPLIT_NO_EMPTY) as $email) {
@@ -62,12 +74,14 @@ final class ComposeService
         $emailRows = []; $phoneRows = []; $seenEmail = []; $seenPhone = [];
         $counts = ['selected' => count($rows), 'email' => 0, 'whatsapp' => 0,
             'email_invalid' => 0, 'email_excluded' => 0, 'email_duplicates' => 0,
+            'email_not_authorized'=>0, 'phone_not_authorized'=>0,
             'phone_invalid' => 0, 'phone_excluded' => 0, 'phone_duplicates' => 0];
         foreach ($rows as $row) {
             if ($channel !== 'whatsapp') {
                 $email = strtolower(trim((string) ($row['email'] ?? '')));
                 $key = ($kind === 'invoice' ? (string) ($row['invoice_id'] ?? '') . '|' : '') . $email;
-                if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $counts['email_invalid']++;
+                if (!empty($row['is_prospect']) && empty($row['allow_email'])) $counts['email_not_authorized']++;
+                elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) $counts['email_invalid']++;
                 elseif ($kind === 'campaign' && !empty($blockedEmails[$email])) $counts['email_excluded']++;
                 elseif (isset($seenEmail[$key])) $counts['email_duplicates']++;
                 else { $seenEmail[$key] = true; $emailRows[] = $row; $counts['email']++; }
@@ -75,7 +89,8 @@ final class ComposeService
             if ($channel !== 'email') {
                 $phone = WhatsAppPhone::normalize((string) ($row['telefono_movil'] ?? ''), $country);
                 $key = ($kind === 'invoice' ? (string) ($row['invoice_id'] ?? '') . '|' : '') . $phone;
-                if ($phone === null) $counts['phone_invalid']++;
+                if (!empty($row['is_prospect']) && empty($row['allow_whatsapp'])) $counts['phone_not_authorized']++;
+                elseif ($phone === null) $counts['phone_invalid']++;
                 elseif ($kind === 'campaign' && isset($blockedPhones[$phone])) $counts['phone_excluded']++;
                 elseif (isset($seenPhone[$key])) $counts['phone_duplicates']++;
                 else { $seenPhone[$key] = true; $phoneRows[] = $row; $counts['whatsapp']++; }
@@ -154,6 +169,7 @@ final class ComposeService
             }
             $input = $draft['payload']['input']; $review = $draft['payload']['review'];
             AccessPolicy::send($kind, $input);
+            if($kind==='campaign' && ($input['recipient_source']??'clients')==='prospects') ProspectRepository::assertReviewed($input,$review);
             $links = [];
             if ($input['channel'] !== 'whatsapp') {
                 if ($kind === 'campaign') {

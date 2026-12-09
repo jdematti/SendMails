@@ -5,9 +5,10 @@
     const $ = id => document.getElementById(id);
     const key = ['sendmails', config.user, config.branch, config.kind].join(':');
     let ids = new Set(), rows = [], page = 1, total = 0, draftId = config.draft, revision = 0, busy = false, dirty = false;
+    let pendingPlans = null;
     const input = () => {
         const value = Object.fromEntries(new FormData(form));
-        value.plans = [...form.querySelectorAll('[name="plans[]"]:checked')].map(box => box.value);
+        value.plans = pendingPlans ?? [...form.querySelectorAll('[name="plans[]"]:checked')].map(box => box.value);
         delete value['plans[]'];
         value.ids = [...ids]; value.include_sent = !!form.elements.include_sent?.checked;
         return value;
@@ -17,12 +18,16 @@
         $('composeNotice').hidden = !message;
     };
     const channels = () => {
+        const prospects = form.elements.recipient_source?.value === 'prospects';
+        document.querySelectorAll('[data-prospect-field]').forEach(node => node.hidden = !prospects);
+        document.querySelectorAll('[data-client-field]').forEach(node => node.hidden = prospects);
+
         const kind = config.kind;
         const channel = form.elements.channel.value;
         const canSend = ['email','whatsapp'].filter(c => channel === 'both' || channel === c).every(c => config.permissions?.[kind + '.' + c + '.send']);
         if ($('confirmSend')) { $('confirmSend').hidden = !canSend; $('confirmSend').disabled = !canSend; }
 
-        document.querySelectorAll('[data-email-field]').forEach(node => node.hidden = form.elements.channel.value === 'whatsapp');
+        document.querySelectorAll('[data-email-field]').forEach(node => node.hidden = form.elements.channel.value === 'whatsapp' || (prospects && node.hasAttribute('data-client-field')));
         document.querySelectorAll('[data-wa-field]').forEach(node => node.hidden = form.elements.channel.value === 'email');
     };
     const persist = () => {
@@ -30,13 +35,13 @@
             const values = input();
             sessionStorage.setItem(key, JSON.stringify(values));
             const filters = {};
-            for (const name of ['q','plans','due_date','status','snb','email','phone','client_name','include_sent','channel','template_id','whatsapp_template_id']) filters[name] = values[name];
+            for (const name of ['q','plans','due_date','status','snb','email','phone','client_name','include_sent','recipient_source','tag','channel','template_id','whatsapp_template_id']) filters[name] = values[name];
             localStorage.setItem(key + ':filters', JSON.stringify(filters));
         } catch (_) {}
     };
     const extraFilters = (reveal = false) => {
         const values = input();
-        const count = Number(!!values.invoice_scope) + (values.plans || []).length + ['status','snb','email','phone','client_name','include_sent'].filter(name => !!values[name]).length;
+        const count = Number(values.invoice_scope === 'mass') + (values.plans || []).length + ['status','snb','email','phone','client_name','include_sent'].filter(name => !!values[name]).length;
         $('extraFilterCount').textContent = count ? '· ' + count + ' seleccionados' : '';
         if (reveal && count) $('extraFilters').open = true;
         if (reveal && values.manual_emails?.trim() && $('manualRecipients')) $('manualRecipients').open = true;
@@ -45,7 +50,7 @@
     const fill = value => {
         if (form.elements.invoice_scope) form.elements.invoice_scope.value = 'reminder';
         for (const [name, fieldValue] of Object.entries(value)) {
-            if (name === 'plans') { form.querySelectorAll('[name="plans[]"]').forEach(box => box.checked = (fieldValue || []).includes(box.value)); continue; }
+            if (name === 'plans') { pendingPlans = fieldValue || []; form.querySelectorAll('[name="plans[]"]').forEach(box => box.checked = pendingPlans.includes(box.value)); continue; }
             const field = form.elements.namedItem(name);
             if (!field) continue;
             if (field.type === 'checkbox') field.checked = !!fieldValue;
@@ -86,6 +91,15 @@
     }
     async function search(target = 1) {
         const result = await api('search', {page: target});
+        if (Array.isArray(result.plans) && $('plans')) {
+            const selected = new Set(input().plans || []); $('plans').replaceChildren();
+            for (const plan of result.plans) {
+                const label = document.createElement('label'), box = document.createElement('input');
+                box.type = 'checkbox'; box.name = 'plans[]'; box.value = plan; box.checked = selected.has(plan);
+                label.append(box, ' ' + plan); $('plans').append(label);
+            }
+            pendingPlans = null;
+        }
         rows = result.rows; page = result.page; total = result.total;
         $('recipientRows').replaceChildren();
         for (const row of rows) {
@@ -126,7 +140,7 @@
             strong.textContent = value.toLocaleString('es-AR'); card.append(strong, document.createTextNode(label)); $('reviewCounts').append(card);
         }
         const c = result.counts;
-        $('reviewOmissions').textContent = 'Email: ' + c.email_invalid + ' sin dirección válida, ' + c.email_excluded + ' excluidos o dados de baja, ' + c.email_duplicates + ' duplicados. WhatsApp: ' + c.phone_invalid + ' sin celular válido, ' + c.phone_excluded + ' bajas, ' + c.phone_duplicates + ' duplicados.';
+        $('reviewOmissions').textContent = 'Email: ' + c.email_invalid + ' sin dirección válida, ' + c.email_excluded + ' excluidos o dados de baja, ' + c.email_duplicates + ' duplicados. WhatsApp: ' + c.phone_invalid + ' sin celular válido, ' + c.phone_excluded + ' bajas, ' + c.phone_duplicates + ' duplicados.' + ((c.email_not_authorized || c.phone_not_authorized) ? ' Sin autorización: ' + c.email_not_authorized + ' por email y ' + c.phone_not_authorized + ' por WhatsApp.' : '');
         $('reviewTest').hidden = !result.preview.test;
         $('reviewTest').textContent = 'Modo prueba: los emails irán a ' + result.preview.test_email + '. Las facturas reales no se marcarán como enviadas. WhatsApp, si está seleccionado, usa los destinatarios reales.';
         $('reviewSchedule').textContent = 'Inicio: ' + result.scheduled_at;
@@ -167,7 +181,8 @@
         $('loadDraft').closest('details').open = false;
     });
     $('clearFilters').onclick = () => run(async () => {
-        for (const name of ['q', 'due_date', 'status', 'snb', 'email', 'phone', 'client_name']) if (form.elements[name]) form.elements[name].value = '';
+        pendingPlans = null;
+        for (const name of ['q', 'tag', 'due_date', 'status', 'snb', 'email', 'phone', 'client_name']) if (form.elements[name]) form.elements[name].value = '';
         form.querySelectorAll('[name="plans[]"]').forEach(box => box.checked = false);
         if (form.elements.invoice_scope) form.elements.invoice_scope.value = 'reminder';
         if (form.elements.include_sent) form.elements.include_sent.checked = false;
@@ -180,6 +195,12 @@
     form.addEventListener('submit', event => { event.preventDefault(); run(() => search(1)); });
     form.addEventListener('input', changed);
     form.elements.channel.addEventListener('change', () => { channels(); run(() => search(1)); });
+    form.elements.recipient_source?.addEventListener('change', () => {
+        pendingPlans = null;
+        ids.clear(); form.elements.manual_emails.value = ''; form.elements.tag.value = '';
+        form.querySelectorAll('[name="plans[]"]').forEach(box => box.checked = false);
+        selection(); channels(); changed(); run(() => search(1));
+    });
     form.elements.invoice_scope?.addEventListener('change', () => {
         ids.clear(); selection(); changed(); run(() => search(1));
     });
@@ -198,6 +219,11 @@
                 if (remembered) fill(remembered);
             } catch (_) {}
             if (!form.elements.scheduled_at.value) form.elements.scheduled_at.value = config.now;
+        }
+        if (!draftId && config.kind === 'campaign' && config.explicitSource) {
+            if (form.elements.recipient_source.value !== config.source) { ids.clear(); form.elements.manual_emails.value = ''; }
+            form.elements.recipient_source.value = config.source; channels(); selection();
+            if(config.explicitFilters) { ids.clear(); form.elements.q.value=config.query; form.elements.tag.value=config.tag; selection(); }
         }
         await search(1);
     });

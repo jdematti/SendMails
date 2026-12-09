@@ -7,6 +7,7 @@ $currentBranch = $currentUser && Database::configExists() ? BranchRepository::se
 $navItems = [
     'index.php' => 'Inicio',
     'clients.php' => 'Clientes',
+    'prospects.php' => 'Contactos potenciales',
 ];
 $templateItems = [
     ['href' => 'templates.php', 'label' => 'Campañas', 'pages' => ['templates.php', 'template_edit.php']],

@@ -8,7 +8,7 @@ $allowed = ['send.php','invoices.php','compose_api.php','activity.php','index.ph
 if (defined('SENDMAILS_TEST_REAL_AUTH')) $allowed = array_merge($allowed, [
     'login.php','logout.php','forgot_password.php','reset_password.php','change_password.php','branch_select.php',
     'clients.php','logs.php','queue.php','invoice_queue.php','smtp.php','whatsapp.php','whatsapp_templates.php',
-    'roles.php','users.php','user_edit.php','branches.php','branch_edit.php','config_db.php','unsubscribe.php','whatsapp_webhook.php',
+    'prospects.php','prospect_edit.php','prospect_import.php','roles.php','users.php','user_edit.php','branches.php','branch_edit.php','config_db.php','unsubscribe.php','whatsapp_webhook.php',
     'queue_process_step.php','invoice_process_step.php',
 ]);
 $page = ltrim($path, '/');

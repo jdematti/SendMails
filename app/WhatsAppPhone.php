@@ -18,6 +18,11 @@ final class WhatsAppPhone
         }
         $digits = preg_replace('/\D+/', '', $compact) ?: '';
 
+        if (strncmp($compact, '+', 1)===0) {
+            if(strncmp($digits,'54',2)!==0) return self::validInternational($digits)?$digits:null;
+            $countryCode='54';
+        }
+
         if ($countryCode !== '54') {
             if (strncmp($digits, $countryCode, strlen($countryCode)) === 0) {
                 return self::validInternational($digits) ? $digits : null;

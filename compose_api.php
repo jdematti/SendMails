@@ -15,6 +15,7 @@ try {
     if (!in_array($kind, ['campaign', 'invoice'], true)) throw new InvalidArgumentException('Tipo de envio invalido.');
     Auth::requirePermission($kind . '.prepare');
     $input = ComposeService::input(is_array($request['input'] ?? null) ? $request['input'] : []);
+    if($kind==='campaign' && $input['recipient_source']==='prospects') Auth::requirePermission('prospects.view');
     $id = max(0, (int) ($request['id'] ?? 0));
     $revision = max(0, (int) ($request['revision'] ?? 0));
     // Authentication and branch validation are complete. Other tabs need not wait for this query.
@@ -24,6 +25,7 @@ try {
         case 'select_all': $result = ['ids' => ComposeService::search($kind, $input, 1, true)]; break;
         case 'load':
             $draft = DraftRepository::find($id, $kind);
+            if($kind==='campaign' && ($draft['payload']['input']['recipient_source']??'clients')==='prospects') Auth::requirePermission('prospects.view');
             if ($draft['state'] === 'sent') throw new RuntimeException('Este borrador ya fue confirmado.');
             $result = ['id' => $id, 'revision' => (int) $draft['revision'], 'input' => $draft['payload']['input']];
             break;

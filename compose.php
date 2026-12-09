@@ -4,15 +4,18 @@ require_once __DIR__ . '/app/bootstrap.php';
 $composeKind = $composeKind ?? 'campaign';
 $isInvoice = $composeKind === 'invoice';
 Auth::requirePermission($composeKind . '.prepare');
+$recipientSource=!$isInvoice && query_string('source')==='prospects'?'prospects':'clients';
+if($recipientSource==='prospects') Auth::requirePermission('prospects.view');
 $pageTitle = $isInvoice ? 'Preparar facturas' : 'Crear campaña';
 $pageSubtitle = 'Seleccioná destinatarios, revisá el mensaje y confirmá el envío.';
 $templates = $isInvoice ? InvoiceRepository::templates(true) : TemplateRepository::all(true);
 $templates = array_values(array_filter($templates, static fn(array $t): bool => !empty($t['is_active'])));
 $waTemplates = WhatsAppRepository::readyTemplates($composeKind);
-$plans = $isInvoice ? [] : ClientRepository::plans();
+// Plans arrive with client search results; prospective campaigns need no source DB.
+$plans = [];
 $dueDates = $isInvoice ? InvoiceRepository::recentDueDates(12) : [];
 $drafts = DraftRepository::all($composeKind);
-$initial = ['kind' => $composeKind, 'csrf' => csrf_token(), 'branch' => BranchRepository::currentId(),
+$initial = ['source'=>$recipientSource, 'explicitSource'=>isset($_GET['source']), 'query'=>query_string('q'), 'tag'=>query_string('tag'), 'explicitFilters'=>isset($_GET['q']) || isset($_GET['tag']), 'kind' => $composeKind, 'csrf' => csrf_token(), 'branch' => BranchRepository::currentId(),
     'permissions'=>array_filter(Access::effective(Auth::currentUser())), 'user' => (int) Auth::currentUser()['id'], 'draft' => (int) query_string('draft', '0'),
     'template' => (int) query_string('template_id', (string) ($templates[0]['id'] ?? 0)), 'now' => date('Y-m-d\TH:i')];
 require __DIR__ . '/app/layout/header.php';
@@ -41,15 +44,17 @@ require __DIR__ . '/app/layout/header.php';
             <div class="form-grid recipient-filters">
                 <div class="field"><label for="channel">Canal</label><select id="channel" name="channel"><option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="both">Email + WhatsApp</option></select></div>
                 <?php if (!$isInvoice): ?>
-                    <div class="field"><label for="q">Buscar clientes</label><input type="search" id="q" name="q" placeholder="Nombre, código, email o teléfono"></div>
+                    <div class="field"><label for="recipient_source">Destinatarios</label><select id="recipient_source" name="recipient_source"><option value="clients">Clientes habituales</option><?php if(Auth::can('prospects.view')): ?><option value="prospects"<?= selected('prospects',$recipientSource) ?>>Contactos potenciales</option><?php endif; ?></select></div>
+                    <div class="field" data-prospect-field hidden><label for="tag">Etiqueta de potenciales</label><input id="tag" name="tag" maxlength="150"></div>
+                    <div class="field"><label for="q" id="recipientSearchLabel">Buscar destinatarios</label><input type="search" id="q" name="q" placeholder="Nombre, código, email o teléfono"></div>
                 <?php else: ?>
                     <div class="field"><label for="due_date">Vencimiento</label><input id="due_date" name="due_date" type="date" list="dueDates"><datalist id="dueDates"><?php foreach ($dueDates as $date): ?><option value="<?= e($date['due_date']) ?>"><?php endforeach; ?></datalist></div>
                 <?php endif; ?>
             </div>
             <details class="disclosure extra-filters" id="extraFilters"><summary>Más filtros <span id="extraFilterCount" class="hint"></span></summary>
                 <?php if (!$isInvoice): ?>
-                    <p class="hint">Elegí uno o varios planes. Sin marcar: todos los planes.</p>
-                    <div id="plans" class="plan-options" role="group" aria-label="Planes"><?php foreach ($plans as $plan): ?><label><input type="checkbox" name="plans[]" value="<?= e($plan) ?>"> <?= e($plan) ?></label><?php endforeach; ?></div>
+                    <p class="hint" data-client-field>Elegí uno o varios planes. Sin marcar: todos los planes.</p>
+                    <div id="plans" data-client-field class="plan-options" role="group" aria-label="Planes"><?php foreach ($plans as $plan): ?><label><input type="checkbox" name="plans[]" value="<?= e($plan) ?>"> <?= e($plan) ?></label><?php endforeach; ?></div>
                 <?php else: ?>
                     <div class="form-grid">
                     <div class="field"><label for="invoice_scope">Tipo de envío</label><select id="invoice_scope" name="invoice_scope"><option value="reminder">Recordatorio · excluir débito automático</option><option value="mass">Masivo · incluir débito automático</option></select></div>
@@ -74,7 +79,7 @@ require __DIR__ . '/app/layout/header.php';
             </div>
             <div class="table-wrap"><table><thead><tr><th>Seleccionar</th><th>Cliente</th><th><?= $isInvoice ? 'Factura / importe' : 'Código / plan' ?></th><th>Email</th><th>WhatsApp</th></tr></thead><tbody id="recipientRows"></tbody></table></div>
             <div class="pagination"><button type="button" class="btn secondary" id="previousPage">Anterior</button><span id="pageInfo" role="status"></span><button type="button" class="btn secondary" id="nextPage">Siguiente</button></div>
-            <?php if (!$isInvoice): ?><details class="disclosure manual-recipients" id="manualRecipients" data-email-field><summary>Agregar emails fuera de la lista</summary><div class="field"><label for="manual_emails">Emails adicionales</label><textarea id="manual_emails" name="manual_emails" rows="2" placeholder="Separalos con coma, espacio o salto de línea."></textarea><span class="hint">También podés enviar solo a estas direcciones.</span></div></details><?php endif; ?>
+            <?php if (!$isInvoice): ?><details class="disclosure manual-recipients" id="manualRecipients" data-email-field data-client-field><summary>Agregar emails fuera de la lista</summary><div class="field"><label for="manual_emails">Emails adicionales</label><textarea id="manual_emails" name="manual_emails" rows="2" placeholder="Separalos con coma, espacio o salto de línea."></textarea><span class="hint">También podés enviar solo a estas direcciones.</span></div></details><?php endif; ?>
             <div class="actions compose-footer"><button type="button" data-step="2">Continuar al mensaje →</button></div>
         </section>
         <section data-panel="2" hidden>

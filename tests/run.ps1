@@ -1,4 +1,4 @@
-param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly)
+param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly)
 $Browser = $Browser -or $Smoke
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
@@ -17,12 +17,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la base temporal local.' }
     $created=$true
     $env:SENDMAILS_TEST_DATABASE=$testName
+    if ($ProspectsOnly) { Run-Php 'integration.php'; Run-Php 'prospects.php'; return }
     if ($InboxOnly) { Run-Php 'access.php'; Run-Php 'whatsapp_inbox.php'; return }
     if ($AccessOnly) { Run-Php 'access.php'; Run-Php 'access_legacy.php'; return }
     if ($AccessBrowser) {
         Run-Php 'integration.php'
         Run-Php 'access.php'
-    Run-Php 'access_legacy.php'
+        Run-Php 'access_legacy.php'
+        Run-Php 'prospects.php'
         Run-Php 'smoke_setup.php'
         $log=Join-Path $env:TEMP ($testName+'-access-http')
         $phpExe=(Get-Command php).Source
@@ -33,6 +35,10 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Fallo el smoke test de compatibilidad.' }
         & node (Join-Path $PSScriptRoot 'browser_access.cjs')
         if ($LASTEXITCODE -ne 0) { throw 'Fallo el navegador de permisos.' }
+        & node (Join-Path $PSScriptRoot 'browser_usability.cjs') --verify --smoke
+        if ($LASTEXITCODE -ne 0) { throw 'Fallo la revision de usabilidad.' }
+        & node (Join-Path $PSScriptRoot 'browser_prospects.cjs')
+        if ($LASTEXITCODE -ne 0) { throw 'Fallo el navegador de contactos potenciales.' }
         if (Select-String -LiteralPath ($log+'.err') -Pattern 'PHP (Warning|Fatal|Parse|Deprecated|Notice)' -Quiet) { throw 'PHP registro errores en la prueba de permisos.' }
         Run-Php 'worker_pipeline.php'
         Run-Php 'whatsapp_pipeline.php'
@@ -53,6 +59,7 @@ try {
     Run-Php 'history_performance.php'
     Run-Php 'campaign_preparation.php'
     Run-Php 'edge_cases.php'
+    Run-Php 'prospects.php'
     Run-Php 'management_lists.php'
     Run-Php 'whatsapp_events.php'
     Run-Php 'whatsapp_template_payload.php'
@@ -88,6 +95,8 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Fallo la revision de usabilidad.' }
             & node (Join-Path $PSScriptRoot 'browser_access.cjs')
             if ($LASTEXITCODE -ne 0) { throw 'Fallo la prueba de roles y permisos en navegador.' }
+            & node (Join-Path $PSScriptRoot 'browser_prospects.cjs')
+            if ($LASTEXITCODE -ne 0) { throw 'Fallo la prueba de contactos potenciales en navegador.' }
             if (Select-String -LiteralPath ($log+'-smoke.err') -Pattern 'PHP (Warning|Fatal|Parse|Deprecated|Notice)' -Quiet) {
                 throw ('PHP registro errores durante el smoke test: '+$log+'-smoke.err')
             }
