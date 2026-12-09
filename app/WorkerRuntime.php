@@ -115,8 +115,10 @@ final class WorkerRuntime
                 if (is_file(STORAGE_PATH . '/maintenance.flag')) break;
                 $waiting = false; $processedInCycle = 0;
                 foreach ($branches as $branch) {
+                    if(is_file(STORAGE_PATH.'/maintenance.flag') || ($maxSeconds>0 && microtime(true)-self::$started >= $maxSeconds)) break 2;
                     $_SESSION['branch_id'] = (int) $branch;
                     try {
+                        WhatsAppTemplateEdit::pollWorker((int)$branch);
                         $control = WorkerControl::read((int) $branch);
                         $previous = self::$state['branches'][$branch] ?? [];
                         if ((int) ($previous['control_revision'] ?? -1) !== (int) $control['revision']) { $previous['error'] = ''; $previous['channel_errors'] = []; }

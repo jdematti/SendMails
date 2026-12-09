@@ -254,6 +254,7 @@
         $('whatsapp_edit_id').value=result.meta_edit.id;
         $('waApprovalStatus').textContent=result.meta_edit.detail;
         changed(); saved(await api('save')); notice(result.meta_edit.detail,result.meta_edit.status==='error');
+        document.dispatchEvent(new Event('wa-template-submitted'));
     }));
     $('waCheckText')?.addEventListener('click',()=>run(async()=>{
         const result=await api('meta_check');
@@ -264,6 +265,13 @@
         }
         notice(result.meta_edit.detail,result.meta_edit.status==='rejected' || result.meta_edit.status==='conflict');
     }));
+    document.addEventListener('wa-template-status',event=>{
+        const state=event.detail;
+        if(!$('whatsapp_edit_id') || state.id!==$('whatsapp_edit_id').value || String(state.template_id)!==form.elements.whatsapp_template_id.value || $('whatsapp_text_mode').value!=='full') return;
+        $('waApprovalStatus').textContent=state.body_text!==undefined && state.body_text!==$('whatsapp_text').value.replace(/\r\n?/g,'\n').trim()
+            ? 'El texto escrito difiere del enviado a Meta. Necesitás solicitar aprobación para los cambios.' : state.detail;
+        // Background polling never saves the draft, alters entered text or confirms a campaign.
+    });
     $('waDiscardText')?.addEventListener('click',()=>run(async()=>{
         if(!$('whatsapp_edit_id').value) throw new Error('No hay una solicitud seleccionada.');
         if(!confirm('Esto descarta la solicitud en SendMails. No revierte el texto ni cancela la revisión en Meta. ¿Continuar?')) return;

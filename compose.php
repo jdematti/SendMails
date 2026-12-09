@@ -119,7 +119,7 @@ require __DIR__ . '/app/layout/header.php';
                         <p class="hint">Hasta 1.024 caracteres, sin variables. Se conserva el encabezado, el pie y los botones. Modifica la misma plantilla en Meta para todas las sucursales que la utilicen. No se permite mientras tenga campañas pendientes. Para encabezado de imagen, subí un archivo local como muestra.</p>
                         <div class="actions"><button type="button" id="waSubmitText"<?= Auth::can('templates.whatsapp.publish')?'':' disabled' ?>>Solicitar aprobación en Meta</button><button type="button" id="waCheckText" class="btn secondary">Consultar aprobación</button><?php if(Auth::can('templates.whatsapp.publish')): ?><button type="button" id="waDiscardText" class="btn secondary">Descartar solicitud local</button><?php endif; ?></div>
                         <?php if(!Auth::can('templates.whatsapp.publish')): ?><p class="hint">Necesitás el permiso «Modificar texto en Meta» para solicitar cambios.</p><?php endif; ?>
-                        <p id="waApprovalStatus" role="status" aria-live="polite">Guardá el borrador para continuar después. Solo podrás confirmar cuando Meta apruebe este texto.</p>
+                        <p id="waApprovalStatus" role="status" aria-live="polite">El estado se consulta automáticamente. Podés guardar el borrador y continuar después. Solo podrás confirmar cuando Meta apruebe este texto.</p>
                     </div>
                 </div>
                 <?php endif; ?>

@@ -15,7 +15,14 @@ final class WhatsAppTemplateEdit
                 seen bit NOT NULL DEFAULT 0, is_current bit NOT NULL DEFAULT 1, created_by int NOT NULL,
                 created_at datetime2 NOT NULL DEFAULT SYSDATETIME(), checked_at datetime2 NULL);
             CREATE UNIQUE INDEX UX_WhatsAppTemplateEdits_Current ON dbo.SendMail_WhatsAppTemplateEdits(meta_template_id) WHERE is_current=1;
-        END");
+        END;
+        IF COL_LENGTH('dbo.SendMail_WhatsAppTemplateEdits','notice_version') IS NULL BEGIN
+            ALTER TABLE dbo.SendMail_WhatsAppTemplateEdits ADD notice_version int NOT NULL DEFAULT 0;
+        END;
+        IF OBJECT_ID('dbo.SendMail_WhatsAppTemplateNoticeReads','U') IS NULL
+            CREATE TABLE dbo.SendMail_WhatsAppTemplateNoticeReads (
+                edit_id varchar(64) NOT NULL, user_id int NOT NULL, notice_version int NOT NULL,
+                PRIMARY KEY(edit_id,user_id));");
     }
 
     public static function withLock(string $metaId,callable $work)
@@ -132,13 +139,16 @@ final class WhatsAppTemplateEdit
 
     private static function update(string $id,string $status,?string $remote,string $detail,bool $seen=false): void
     {
-        $s=Database::pdo()->prepare('UPDATE dbo.SendMail_WhatsAppTemplateEdits SET status=?,remote_status=?,detail=?,checked_at=SYSDATETIME(),seen=CASE WHEN ?=1 THEN 1 ELSE seen END WHERE id=?');
-        $s->execute([$status,$remote,mb_substr($detail,0,2000),(int)$seen,$id]);
+        $s=Database::pdo()->prepare("UPDATE dbo.SendMail_WhatsAppTemplateEdits SET notice_version=notice_version+CASE WHEN status<>? AND ? IN ('approved','rejected') THEN 1 ELSE 0 END,status=?,remote_status=?,detail=?,checked_at=SYSDATETIME(),seen=CASE WHEN ?=1 THEN 1 ELSE seen END WHERE id=?");
+        $s->execute([$status,$status,$status,$remote,mb_substr($detail,0,2000),(int)$seen,$id]);
     }
 
     private static function publicRecord(array $row): array
     {
-        return array_intersect_key($row,array_flip(['id','template_id','status','remote_status','detail','checked_at']));
+        $result=array_intersect_key($row,array_flip(['id','template_id','status','remote_status','detail','checked_at','notice_version']));
+        if(isset($result['notice_version'])) $result['notice_version']=(int)$result['notice_version'];
+        foreach(json_decode($row['components_json']??'[]',true)??[] as $c) if(($c['type']??'')==='BODY') $result['body_text']=$c['text']??'';
+        return $result;
     }
 
     public static function discard(string $id): array
@@ -169,7 +179,17 @@ final class WhatsAppTemplateEdit
             if(!$row['is_current']) throw new RuntimeException('La solicitud fue reemplazada por otra modificación.');
             $config=Settings::whatsapp();
             if($row['waba_id']!==$config['waba_id']) throw new RuntimeException('La cuenta Meta cambió desde la solicitud.');
-            $remote=WhatsAppBusinessService::fetchTemplate($config,$row['meta_template_id']);
+            return self::refresh($row,$config);
+        });
+    }
+
+    private static function refresh(array $row,array $config): array
+    {
+        if($row['waba_id']!==$config['waba_id']) throw new RuntimeException('La cuenta Meta cambió desde la solicitud.');
+        $remote=WhatsAppBusinessService::fetchTemplate($config,$row['meta_template_id']);
+        $pdo=Database::pdo(); $ownsTransaction=!$pdo->inTransaction();
+        if($ownsTransaction) $pdo->beginTransaction();
+        try {
             $matches=hash_equals($row['fingerprint'],self::fingerprint($remote['components']??[]));
             $status=strtoupper($remote['status']??'UNKNOWN');
             if($matches) {
@@ -180,8 +200,82 @@ final class WhatsAppTemplateEdit
                     $s->execute([json_encode($remote['components'],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$row['template_id'],$row['branch_id'],$row['meta_template_id']]);
                 }
             } elseif(!in_array($row['status'],['error','cancelled'],true)) self::update($row['id'],$row['seen']?'conflict':'pending',$status,$row['seen']?'El contenido de Meta cambió. No se puede enviar esta versión.':'Meta todavía no muestra el texto solicitado. Esperá y consultá nuevamente.');
-            return self::publicRecord(self::record($row['id']));
-        });
+            $s=$pdo->prepare('SELECT * FROM dbo.SendMail_WhatsAppTemplateEdits WHERE id=?');
+            $s->execute([$row['id']]); $result=self::publicRecord($s->fetch());
+            if($ownsTransaction) $pdo->commit();
+            return $result;
+        } catch(Throwable $e) { if($ownsTransaction && $pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+    }
+
+    public static function pollWorker(int $branch): void
+    {
+        if(PHP_SAPI!=='cli') throw new RuntimeException('Consulta del worker solo por consola.');
+        self::pollBranch($branch);
+    }
+
+    public static function pollCurrent(): void
+    {
+        Auth::requirePermission('campaign.prepare');
+        self::pollBranch((int)BranchRepository::currentId());
+    }
+
+    private static function pollBranch(int $branch): void
+    {
+        $pdo=Database::pdo();
+        $s=$pdo->prepare("SELECT TOP 1 e.* FROM dbo.SendMail_WhatsAppTemplateEdits e
+            JOIN dbo.SendMail_Branches b ON b.id=e.branch_id AND b.is_active=1
+            JOIN dbo.SendMail_WhatsAppTemplates t ON t.id=e.template_id AND t.branch_id=e.branch_id AND t.is_active=1
+            WHERE e.branch_id=? AND e.is_current=1 AND e.status IN ('submitting','pending','unknown')
+            AND (e.checked_at IS NULL OR e.checked_at<=DATEADD(second,-60,SYSDATETIME()))
+            ORDER BY e.checked_at,e.created_at,e.id");
+        $s->execute([$branch]); $candidate=$s->fetch(); if(!$candidate) return;
+        try {
+            self::withLock($candidate['meta_template_id'],function() use($candidate,$pdo,$branch): void {
+                // Recheck after acquiring the common lock; several tabs/workers may poll together.
+                $s=$pdo->prepare("SELECT * FROM dbo.SendMail_WhatsAppTemplateEdits WHERE id=? AND is_current=1
+                    AND status IN ('submitting','pending','unknown') AND (checked_at IS NULL OR checked_at<=DATEADD(second,-60,SYSDATETIME()))");
+                $s->execute([$candidate['id']]); $row=$s->fetch(); if(!$row) return;
+                try { self::refresh($row,Settings::whatsapp($branch)); }
+                catch(Throwable $e) {
+                    // Connectivity/configuration errors are never treated as a Meta rejection.
+                    $s=$pdo->prepare('UPDATE dbo.SendMail_WhatsAppTemplateEdits SET checked_at=SYSDATETIME(),detail=? WHERE id=?');
+                    $s->execute([mb_substr('No se pudo consultar Meta. Se reintentará automáticamente. '.$e->getMessage(),0,2000),$row['id']]);
+                }
+            });
+        } catch(RuntimeException $e) {
+            // A busy template is retried on the next cycle without competing with a submission/send.
+            if($e instanceof PDOException) throw $e;
+        }
+    }
+
+    public static function notifications(string $editId=''): array
+    {
+        Auth::requirePermission('campaign.prepare');
+        $branch=(int)BranchRepository::currentId(); $user=(int)Auth::currentUser()['id'];
+        $s=Database::pdo()->prepare("SELECT TOP 20 e.id,e.template_id,e.status,e.detail,e.notice_version,t.name
+            FROM dbo.SendMail_WhatsAppTemplateEdits e JOIN dbo.SendMail_WhatsAppTemplates t ON t.id=e.template_id AND t.branch_id=e.branch_id
+            LEFT JOIN dbo.SendMail_WhatsAppTemplateNoticeReads r ON r.edit_id=e.id AND r.user_id=?
+            WHERE e.branch_id=? AND e.is_current=1 AND e.status IN ('approved','rejected')
+                AND e.notice_version>COALESCE(r.notice_version,0) ORDER BY e.checked_at DESC,e.id");
+        $s->execute([$user,$branch]); $notices=$s->fetchAll();
+        $state=null;
+        if($editId!=='') {
+            $row=self::record($editId); $state=self::publicRecord($row);
+            if(!$row['is_current']) { $state['status']='conflict'; $state['detail']='La solicitud fue reemplazada por otra modificación.'; }
+        }
+        return ['notices'=>$notices,'meta_edit'=>$state];
+    }
+
+    public static function dismissNotice(string $id,int $version): void
+    {
+        Auth::requirePermission('campaign.prepare'); $row=self::record($id);
+        if($version<1 || $version>(int)$row['notice_version']) throw new InvalidArgumentException('Versión de aviso inválida.');
+        $s=Database::pdo()->prepare("MERGE dbo.SendMail_WhatsAppTemplateNoticeReads WITH (HOLDLOCK) AS target
+            USING (SELECT ? AS edit_id,? AS user_id,? AS notice_version) AS source
+            ON target.edit_id=source.edit_id AND target.user_id=source.user_id
+            WHEN MATCHED THEN UPDATE SET notice_version=CASE WHEN target.notice_version>source.notice_version THEN target.notice_version ELSE source.notice_version END
+            WHEN NOT MATCHED THEN INSERT(edit_id,user_id,notice_version) VALUES(source.edit_id,source.user_id,source.notice_version);");
+        $s->execute([$id,(int)Auth::currentUser()['id'],$version]);
     }
 
     public static function approved(int $templateId,string $id,string $text): array

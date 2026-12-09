@@ -201,6 +201,11 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
             <script src="assets/js/whatsapp-alerts.js" defer></script>
         <?php endif; ?>
 
+        <?php if($currentUser && $currentBranch && Auth::can('campaign.prepare')): ?>
+            <section id="wa-template-notices" aria-label="Estado de plantillas WhatsApp" aria-live="polite" data-branch="<?= (int)$currentBranch['id'] ?>" data-csrf="<?= e(csrf_token()) ?>" hidden></section>
+            <script src="assets/js/whatsapp-template-status.js?v=<?= (int)filemtime(__DIR__.'/../../assets/js/whatsapp-template-status.js') ?>" defer></script>
+        <?php endif; ?>
+
         <?php foreach (flashes() as $item): ?>
             <div class="alert <?= e($item['type']) ?>"><?= e($item['message']) ?></div>
         <?php endforeach; ?>

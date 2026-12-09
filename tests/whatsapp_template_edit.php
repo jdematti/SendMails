@@ -6,9 +6,11 @@ final class TemplateEditTransport
     public static array $edits=[];
     public static array $messages=[];
     public static bool $timeout=false;
+    public static bool $readError=false;
+    public static int $reads=0;
     public static function request(array $config,string $method,string $path,?array $payload=null,array $query=[],bool $multipart=false,?string $raw=null): array
     {
-        if(str_ends_with($path,'/message_templates')) return ['data'=>[self::$remote]];
+        if(str_ends_with($path,'/message_templates')) { self::$reads++; if(self::$readError) throw new WhatsAppApiException('Red no disponible',503); return ['data'=>[self::$remote]]; }
         if(str_ends_with($path,'/uploads')) return ['id'=>'upload:test?sig=local'];
         if(str_starts_with($path,'/upload:')) {
             if($raw===null || !str_starts_with($raw,"\x89PNG")) throw new RuntimeException('Faltan bytes de la muestra.');
@@ -97,12 +99,45 @@ $discard=WhatsAppTemplateEdit::discard($unknown['id']); techeck($discard['status
 techeck(TemplateEditTransport::$remote['status']==='APPROVED','Descartar cambió Meta.');
 techeck(WhatsAppTemplateEdit::latest($template)===$unknown['id'],'No recuperó solicitud por plantilla.');
 techeck(WhatsAppTemplateEdit::check($unknown['id'])['status']==='approved','No recuperó estado después de descartar.');
-$_SESSION['branch_id']=99999; Auth::clearCache(); tereject(fn()=>WhatsAppTemplateEdit::check($unknown['id']),'esta sucursal');
+// Automatic background polling has no dependency on a web user or the sending switch.
+$pdo->prepare("UPDATE dbo.SendMail_WhatsAppTemplateEdits SET status='pending',checked_at=DATEADD(minute,-2,SYSDATETIME()) WHERE id=?")->execute([$unknown['id']]);
+$reads=TemplateEditTransport::$reads; $posts=count(TemplateEditTransport::$edits);
+$_SESSION['auth_user_id']=null; Auth::clearCache();
+WhatsAppTemplateEdit::pollWorker(1);
+techeck(TemplateEditTransport::$reads===$reads+1 && count(TemplateEditTransport::$edits)===$posts,'Polling no consultó o volvió a publicar.');
+WhatsAppTemplateEdit::pollWorker(1); techeck(TemplateEditTransport::$reads===$reads+1,'Repitió consulta terminal.');
+$_SESSION['auth_user_id']=1; Auth::clearCache();
+$notices=WhatsAppTemplateEdit::notifications($unknown['id']);
+techeck(count($notices['notices'])===1 && $notices['meta_edit']['status']==='approved','Falta aviso de aprobación.');
+$version=(int)$notices['meta_edit']['notice_version'];
+WhatsAppTemplateEdit::check($unknown['id']); techeck(WhatsAppTemplateEdit::notifications($unknown['id'])['meta_edit']['notice_version']===$version,'Duplicó aviso aprobado.');
+WhatsAppTemplateEdit::dismissNotice($unknown['id'],$version); techeck(WhatsAppTemplateEdit::notifications()['notices']===[],'No descartó aviso del usuario.');
+// Transient errors retain pending state, are throttled, and do not create rejection notices.
+$pdo->prepare("UPDATE dbo.SendMail_WhatsAppTemplateEdits SET status='pending',checked_at=DATEADD(minute,-2,SYSDATETIME()) WHERE id=?")->execute([$unknown['id']]);
+TemplateEditTransport::$readError=true; WhatsAppTemplateEdit::pollCurrent();
+$state=WhatsAppTemplateEdit::notifications($unknown['id']);
+techeck($state['meta_edit']['status']==='pending' && $state['notices']===[] && str_contains($state['meta_edit']['detail'],'reintentará'),'Error de red se interpretó como rechazo.');
+$reads=TemplateEditTransport::$reads; WhatsAppTemplateEdit::pollCurrent(); techeck(TemplateEditTransport::$reads===$reads,'No limitó los reintentos.');
+TemplateEditTransport::$readError=false; TemplateEditTransport::$remote['status']='REJECTED';
+$pdo->prepare("UPDATE dbo.SendMail_WhatsAppTemplateEdits SET checked_at=DATEADD(minute,-2,SYSDATETIME()) WHERE id=?")->execute([$unknown['id']]);
+WhatsAppTemplateEdit::pollCurrent();
+$state=WhatsAppTemplateEdit::notifications($unknown['id']); techeck($state['meta_edit']['status']==='rejected' && count($state['notices'])===1 && (int)$state['meta_edit']['notice_version']>$version,'Falta aviso de rechazo después de aprobar.');
+$_SESSION['branch_id']=99999; Auth::clearCache();
+techeck(WhatsAppTemplateEdit::notifications()['notices']===[],'Avisos de otra sucursal expuestos.');
+tereject(fn()=>WhatsAppTemplateEdit::dismissNotice($unknown['id'],1),'esta sucursal');
+tereject(fn()=>WhatsAppTemplateEdit::check($unknown['id']),'esta sucursal');
 $_SESSION['branch_id']=1; Auth::clearCache();
 // A user who can prepare campaigns does not automatically get remote publishing permission.
 $role=Access::saveRole(0,'Preparar sin publicar Meta',['campaign.prepare'],0);
 $user=UserRepository::create('edit_no_publish','Operador de campaña','edit-no-publish@example.invalid','Usuario','Fixture123!',false);
 Access::saveUser($user,$role,[]); BranchRepository::saveUserBranches($user,[1]);
-$_SESSION['auth_user_id']=(int)$user; Auth::clearCache(); tereject(fn()=>WhatsAppTemplateEdit::submit($template,'Sin permiso',$media['id']),'permiso');
+$_SESSION['auth_user_id']=(int)$user; Auth::clearCache();
+techeck(count(WhatsAppTemplateEdit::notifications()['notices'])===1,'El descarte ocultó el aviso a otro usuario.');
+tereject(fn()=>WhatsAppTemplateEdit::submit($template,'Sin permiso',$media['id']),'permiso');
 $_SESSION['auth_user_id']=1; $_SESSION['branch_id']=1; Auth::clearCache();
-echo "TEMPLATE EDIT OK: párrafos, solicitud idempotente, pendiente/rechazo/aprobación, permisos, sucursal, imagen de muestra, snapshot, confirmación y bloqueo de cambios externos. Meta simulado.\n";
+Access::saveUser($user,$role,['campaign.prepare'=>0]);
+$_SESSION['auth_user_id']=$user; Auth::clearCache(); tereject(fn()=>WhatsAppTemplateEdit::notifications(),'permiso');
+$_SESSION['auth_user_id']=1; Auth::clearCache();
+// Retire this fixture request so later browser and worker fixtures stay independent.
+$pdo->prepare('UPDATE dbo.SendMail_WhatsAppTemplateEdits SET is_current=0 WHERE id=?')->execute([$unknown['id']]);
+echo "TEMPLATE EDIT OK: párrafos, solicitud idempotente, pendiente/rechazo/aprobación, permisos, sucursal, imagen de muestra, snapshot, confirmación y bloqueo de cambios externos. consulta automática, avisos persistentes por usuario, reintentos y límite de frecuencia. Meta simulado.\n";
