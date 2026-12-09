@@ -1,4 +1,4 @@
-param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser)
+param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly)
 $Browser = $Browser -or $Smoke
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
@@ -17,6 +17,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la base temporal local.' }
     $created=$true
     $env:SENDMAILS_TEST_DATABASE=$testName
+    if ($InboxOnly) { Run-Php 'access.php'; Run-Php 'whatsapp_inbox.php'; return }
     if ($AccessOnly) { Run-Php 'access.php'; Run-Php 'access_legacy.php'; return }
     if ($AccessBrowser) {
         Run-Php 'integration.php'

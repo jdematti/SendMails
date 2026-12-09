@@ -230,7 +230,7 @@ powershell -ExecutionPolicy Bypass -File .\run_worker.ps1 -Limit 1000
 
 ## Roles configurables y excepciones por usuario
 
-Desde la versión de esquema `20261209-2`, **Configuración → Roles y permisos** permite crear, duplicar y editar roles. En **Usuarios → Editar**, se asigna un rol y se eligen excepciones por acción: **Heredar**, **Permitir** o **Denegar**. La pantalla muestra el permiso efectivo y su origen antes de guardar. El mismo perfil se aplica en todas las sucursales asignadas; tener un permiso no agrega acceso a otra sucursal.
+Desde la versión de esquema `20261209-3`, **Configuración → Roles y permisos** permite crear, duplicar y editar roles. En **Usuarios → Editar**, se asigna un rol y se eligen excepciones por acción: **Heredar**, **Permitir** o **Denegar**. La pantalla muestra el permiso efectivo y su origen antes de guardar. El mismo perfil se aplica en todas las sucursales asignadas; tener un permiso no agrega acceso a otra sucursal.
 
 Los permisos separan preparación, envío, programación y control de lotes; campañas/facturas y email/WhatsApp tienen controles independientes. Las comprobaciones se realizan en el servidor, incluso al confirmar borradores compartidos y al invocar directamente las APIs. Las rutas privadas nuevas quedan denegadas hasta incorporarlas al catálogo de acceso. Los permisos se vuelven a cargar en cada petición.
 
@@ -243,3 +243,10 @@ Para activar la actualización, ejecutar `php migrate.php` con `pdo_sqlsrv` habi
 Validación: `tests/run.ps1 -AccessOnly` comprueba las reglas con una base temporal; `tests/run.ps1 -AccessBrowser` ejecuta integración, compatibilidad de pantallas, roles/excepciones y los flujos de worker/WhatsApp; `tests/run.ps1 -Smoke` incluye el recorrido de roles, excepciones, bloqueo por URL/API y actualización de una sesión existente en `tests/browser_access.cjs`. El entorno de pruebas deshabilita transportes externos. Si PHP CLI no tiene SQL Server habilitado, configurar la extensión compatible con su versión antes de ejecutar la suite; `SENDMAILS_PLAYWRIGHT` acepta la ruta de un paquete Playwright externo al repositorio.
 
 Corrección de compatibilidad `20261209-2`: si una instalación antigua no tiene clave primaria ni índice único sobre `SendMail_Users.id`, la migración valida los IDs y crea un índice único antes de agregar las claves externas de permisos. Conserva los IDs, usuarios y contraseñas. Si encuentra IDs duplicados o nulos, se detiene sin corregirlos automáticamente. Si falló la actualización por falta de clave candidata en usuarios, volver a ejecutar `actualizar_produccion.cmd` después de descargar esta corrección; el actualizador obtiene los cambios incluso con mantenimiento activo.
+
+
+### Lectura compartida de WhatsApp por sucursal
+
+Desde el esquema `20261209-3`, abrir una conversación con la pestaña visible marca sus mensajes como leídos para todos los usuarios con acceso a esa sucursal. Se actualizan el contador del chat y el contador general; las demás sesiones lo reflejan en el siguiente refresco automático, normalmente dentro de 8 segundos mientras están visibles. Un mensaje nuevo vuelve a quedar pendiente para todos. La lectura no modifica otras sucursales, aunque compartan el mismo teléfono, ni equivale a tomar o cerrar la conversación.
+
+La migración crea `SendMail_WhatsAppBranchReads` y toma, por sucursal/teléfono, el mayor mensaje leído del historial individual. Conserva la tabla histórica y no vuelve a importarla en migraciones posteriores. Los permisos y asignaciones de sucursales se mantienen. Publicar con el actualizador habitual; requiere migración. Verificación focalizada: `tests/run.ps1 -InboxOnly` (base temporal, sin envíos externos).

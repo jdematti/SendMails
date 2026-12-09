@@ -28,6 +28,14 @@ final class WhatsAppInbox
                 CREATE INDEX IX_SendMail_InboxReplies ON dbo.SendMail_WhatsAppReplies(branch_id, phone, id DESC);
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_SendMail_InboxReceived' AND object_id=OBJECT_ID('dbo.SendMail_WhatsAppEvents'))
                 CREATE INDEX IX_SendMail_InboxReceived ON dbo.SendMail_WhatsAppEvents(branch_id, id DESC) WHERE event_status=N'received';");
+        if (!$pdo->query("SELECT OBJECT_ID('dbo.SendMail_WhatsAppBranchReads', 'U')")->fetchColumn()) {
+            $pdo->exec('CREATE TABLE dbo.SendMail_WhatsAppBranchReads (
+                branch_id int NOT NULL, phone varchar(32) NOT NULL, event_id bigint NOT NULL,
+                PRIMARY KEY (branch_id, phone))');
+            // A conversation already read by any operator stays read for the branch.
+            $pdo->exec('INSERT dbo.SendMail_WhatsAppBranchReads(branch_id,phone,event_id)
+                SELECT branch_id,phone,MAX(event_id) FROM dbo.SendMail_WhatsAppReads GROUP BY branch_id,phone');
+        }
         $pdo->exec("CREATE OR ALTER VIEW dbo.SendMail_WhatsAppIncoming AS
             SELECT e.id, e.branch_id, e.created_at, e.event_at, e.payload_json, j.phone
             FROM dbo.SendMail_WhatsAppEvents e
@@ -58,8 +66,8 @@ final class WhatsAppInbox
         return self::query('SELECT COUNT_BIG(CASE WHEN i.id > COALESCE(r.event_id,0) THEN 1 END) unread,
                 COALESCE(MAX(i.id),0) latest
             FROM dbo.SendMail_WhatsAppIncoming i JOIN dbo.SendMail_Branches b ON b.id=i.branch_id
-            LEFT JOIN dbo.SendMail_WhatsAppReads r ON r.user_id=? AND r.branch_id=i.branch_id AND r.phone=i.phone
-            WHERE ' . $this->scope(), [$this->userId])->fetch();
+            LEFT JOIN dbo.SendMail_WhatsAppBranchReads r ON r.branch_id=i.branch_id AND r.phone=i.phone
+            WHERE ' . $this->scope())->fetch();
     }
 
     public function conversations(string $search, int $branchId): array
@@ -71,10 +79,10 @@ final class WhatsAppInbox
             FROM dbo.SendMail_WhatsAppIncoming i JOIN dbo.SendMail_Branches b ON b.id=i.branch_id
             LEFT JOIN dbo.SendMail_WhatsAppChats c ON c.branch_id=i.branch_id AND c.phone=i.phone
             LEFT JOIN dbo.SendMail_Users u ON u.id=c.owner_id
-            LEFT JOIN dbo.SendMail_WhatsAppReads r ON r.user_id=? AND r.branch_id=i.branch_id AND r.phone=i.phone
+            LEFT JOIN dbo.SendMail_WhatsAppBranchReads r ON r.branch_id=i.branch_id AND r.phone=i.phone
             WHERE ' . $this->scope() . " AND i.phone LIKE ? AND (?=0 OR i.branch_id=?)
             GROUP BY i.branch_id,i.phone,b.name,c.owner_id,u.full_name,c.closed_at_event ORDER BY MAX(i.id) DESC",
-            [$this->userId, '%' . $search . '%', $branchId, $branchId])->fetchAll();
+            ['%' . $search . '%', $branchId, $branchId])->fetchAll();
         $phones = [];
         foreach ($rows as $row) {
             $phones[(int) $row['branch_id']][] = (string) $row['phone'];
@@ -171,7 +179,7 @@ final class WhatsAppInbox
             $owner = (int) ($state['owner_id'] ?? 0);
             $latest = (int) $state['latest'];
             if ($action === 'read') {
-                self::saveRead($this->userId, $branch, $phone, min($latest, $value));
+                self::saveRead($branch, $phone, max(0, min($latest, $value)));
             } elseif ($action === 'take') {
                 if ($owner !== 0 || $state['is_closed']) {
                     throw new DomainException('La conversacion ya esta asignada o cerrada.');
@@ -262,13 +270,13 @@ final class WhatsAppInbox
         }
     }
 
-    private static function saveRead(int $user, int $branch, string $phone, int $event): void
+    private static function saveRead(int $branch, string $phone, int $event): void
     {
-        $stmt = self::query('UPDATE dbo.SendMail_WhatsAppReads SET event_id=CASE WHEN event_id>? THEN event_id ELSE ? END
-            WHERE user_id=? AND branch_id=? AND phone=?', [$event, $event, $user, $branch, $phone]);
+        $stmt = self::query('UPDATE dbo.SendMail_WhatsAppBranchReads SET event_id=CASE WHEN event_id>? THEN event_id ELSE ? END
+            WHERE branch_id=? AND phone=?', [$event, $event, $branch, $phone]);
         if (!$stmt->rowCount()) {
-            self::query('INSERT INTO dbo.SendMail_WhatsAppReads(event_id,user_id,branch_id,phone) VALUES(?,?,?,?)',
-                [$event, $user, $branch, $phone]);
+            self::query('INSERT INTO dbo.SendMail_WhatsAppBranchReads(event_id,branch_id,phone) VALUES(?,?,?)',
+                [$event, $branch, $phone]);
         }
     }
 }

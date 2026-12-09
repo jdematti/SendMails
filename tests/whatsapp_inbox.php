@@ -59,7 +59,34 @@ $firstUnread = (int) $first->summary()['unread'];
 $secondUnread = (int) $second->summary()['unread'];
 $first->act('read', $branch, $phone, $event, '');
 check((int) $first->summary()['unread'] === $firstUnread - 1, 'El contador del lector no cambio.');
-check((int) $second->summary()['unread'] === $secondUnread, 'Leer cambio el contador de otro operador.');
+check((int) $second->summary()['unread'] === $secondUnread - 1, 'La lectura no actualizo al otro operador.');
+
+check((int)$second->conversations($phone,$branch)[0]['unread']===0, 'El chat sigue sin leer para el otro usuario.');
+$first->act('read',$branch,$phone,0,'');
+check((int)$second->summary()['unread']===$secondUnread-1, 'Una lectura antigua hizo retroceder el estado compartido.');
+$pdo=Database::pdo();
+$otherBranch=(int)$pdo->query("INSERT dbo.SendMail_Branches(name,server,database_name,username,password_cipher)
+    OUTPUT INSERTED.id VALUES ('Inbox otra sucursal','fixture','fixture','fixture','fixture')")->fetchColumn();
+WhatsAppRepository::insertEvent($otherBranch,'wamid.inbox.other-branch','received',new DateTimeImmutable(),$payload);
+BranchRepository::saveUserBranches($secondId,[$branch,$otherBranch]);
+$otherUnread=(int)$second->summary()['unread'];
+$first->act('read',$branch,$phone,$event,'');
+check((int)$second->summary()['unread']===$otherUnread, 'Leer en una sucursal afecto otra sucursal.');
+check((int)$second->conversations($phone,$otherBranch)[0]['unread']===1, 'Se marco leido el mismo telefono en otra sucursal.');
+denied(fn()=>$first->act('read',$otherBranch,$phone,PHP_INT_MAX,''));
+// Check migration of individual history, choosing the greatest known read event.
+$pdo->beginTransaction();
+try {
+    $pdo->exec('DROP TABLE dbo.SendMail_WhatsAppBranchReads');
+    $insert=$pdo->prepare('INSERT dbo.SendMail_WhatsAppReads(user_id,branch_id,phone,event_id) VALUES(?,?,?,?)');
+    $insert->execute([$firstId,$branch,$phone,0]); $insert->execute([$secondId,$branch,$phone,$event]);
+    WhatsAppInbox::migrate($pdo);
+    check((int)$second->conversations($phone,$branch)[0]['unread']===0,'No se conservaron las lecturas anteriores.');
+    $pdo->exec('UPDATE dbo.SendMail_WhatsAppBranchReads SET event_id=event_id+1');
+    WhatsAppInbox::migrate($pdo);
+    $saved=$pdo->prepare('SELECT event_id FROM dbo.SendMail_WhatsAppBranchReads WHERE branch_id=? AND phone=?'); $saved->execute([$branch,$phone]);
+    check((int)$saved->fetchColumn()===$event+1,'Repetir la migracion restauro lecturas individuales antiguas.');
+} finally { $pdo->rollBack(); }
 
 $first->act('take', $branch, $phone, 0, '');
 denied(fn() => $second->act('take', $branch, $phone, 0, ''));
@@ -72,7 +99,8 @@ check((int) $thread['state']['is_closed'] === 1 && $thread['outgoing'][0]['body'
     'No se registro la respuesta o el cierre.');
 
 WhatsAppRepository::insertEvent($branch, 'wamid.inbox.reopened', 'received', new DateTimeImmutable(), $payload);
+check((int)$first->conversations($phone,$branch)[0]['unread']===1 && (int)$second->conversations($phone,$branch)[0]['unread']===1, 'Un nuevo mensaje no queda pendiente para todos.');
 $state = $second->thread($branch, $phone, 50)['state'];
 check((int) $state['is_closed'] === 0 && $state['owner_id'] === null,
     'Un nuevo mensaje no reabrio el chat para su asignacion.');
-echo "WHATSAPP INBOX OK: sucursales, lectura individual, toma, reasignacion, respuesta, cierre y reapertura.\n";
+echo "WHATSAPP INBOX OK: sucursales, lectura compartida, aislamiento, migración, toma, reasignacion, respuesta, cierre y reapertura.\n";

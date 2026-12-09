@@ -174,3 +174,8 @@ El contador de mensajes del menú y de cada conversación se muestra en un círc
 ## Compatibilidad de migración con usuarios heredados (2026-12-09)
 
 Esquema `20261209-2`: `Access::ensureUserKey()` reconoce claves únicas existentes de una sola columna `id` (sin filtros y habilitadas). Si no existen, rechaza IDs duplicados/nulos y crea `UX_SendMail_Users_id_Roles` antes de crear la FK de excepciones. No cambia IDs ni contraseñas, ni elimina filas. La migración completa conserva la transacción exterior de Schema. `tests/access_legacy.php` reproduce la ausencia de PK, comprueba conservación de usuarios, FK e idempotencia y rechazo de duplicados; se ejecuta con `tests/run.ps1 -AccessOnly` y la suite general.
+
+
+## Lectura compartida de WhatsApp (2026-12-09)
+
+Esquema `20261209-3`: `WhatsAppInbox::migrate` crea `SendMail_WhatsAppBranchReads(branch_id,phone,event_id)` con PK por sucursal/teléfono. Importa MAX(event_id) de la tabla individual solo al crear la nueva tabla. La tabla histórica se conserva. `summary`, `conversations` y `saveRead` utilizan el estado compartido. La escritura conserva el máximo y se serializa con el bloqueo transaccional existente de la conversación, después de verificar acceso a sucursal. Las otras sesiones actualizan sus contadores mediante el refresco de 8 segundos ya existente; el lector actualiza inmediatamente tras la confirmación del servidor. Los mensajes nuevos vuelven a contabilizarse como pendientes. Pruebas de usuarios distintos, aislamiento entre sucursales con el mismo teléfono, lectura antigua, migración histórica e idempotencia en `tests/whatsapp_inbox.php`; ejecutar con `tests/run.ps1 -InboxOnly`.
