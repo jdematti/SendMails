@@ -6,7 +6,7 @@ final class ComposeService
     public static function input(array $data): array
     {
         $result = [];
-        foreach (['name', 'channel', 'scheduled_at', 'q', 'due_date', 'status', 'snb', 'email', 'phone', 'client_name', 'manual_emails', 'whatsapp_header_image_url'] as $key) {
+        foreach (['name', 'channel', 'scheduled_at', 'q', 'due_date', 'status', 'snb', 'email', 'phone', 'client_name', 'manual_emails', 'whatsapp_header_image_url', 'whatsapp_header_media_id'] as $key) {
             $result[$key] = is_scalar($data[$key] ?? null) ? trim((string) $data[$key]) : '';
         }
         if (!in_array($result['channel'], ['email', 'whatsapp', 'both'], true)) $result['channel'] = 'email';
@@ -17,6 +17,8 @@ final class ComposeService
         }
         if (count($result['ids']) > 20000 || count($result['plans']) > 100) throw new InvalidArgumentException('La seleccion supera el limite permitido.');
         if(strlen($result['whatsapp_header_image_url'])>2048) throw new InvalidArgumentException('La URL de la imagen supera 2.048 caracteres.');
+        if($result['whatsapp_header_media_id']!=='' && !preg_match('/^[a-f0-9]{64}$/D',$result['whatsapp_header_media_id'])) throw new InvalidArgumentException('Identificador de imagen inválido.');
+        $result['whatsapp_body_values']=WhatsAppBusinessService::bodyValues($data['whatsapp_body_values']??[]);
         $result['recipient_source']=$data['recipient_source']??'clients';
         if(!in_array($result['recipient_source'],['clients','prospects'],true)) throw new InvalidArgumentException('Origen de destinatarios inválido.');
         $result['tag']=is_scalar($data['tag']??'')?mb_substr(trim((string)($data['tag']??'')),0,150):'';
@@ -142,8 +144,16 @@ final class ComposeService
         $waPreview=null;
         if ($wa !== null) {
             $image=trim((string)($input['whatsapp_header_image_url']??''));
-            if($image!=='' && !WhatsAppBusinessService::hasImageHeader($wa)) throw new RuntimeException('La plantilla seleccionada no tiene encabezado de imagen. Cambialo en Meta y sincronizá la plantilla.');
-            $wa['header_image_url']=WhatsAppBusinessService::hasImageHeader($wa)?($image!==''?$image:WhatsAppBusinessService::headerImageUrl($config,$wa)):'';
+            $mediaId=trim((string)($input['whatsapp_header_media_id']??''));
+            if($image!=='' && $mediaId!=='') throw new RuntimeException('Elegí una imagen local o una URL, no ambas.');
+            if(($image!=='' || $mediaId!=='') && !WhatsAppBusinessService::hasImageHeader($wa)) throw new RuntimeException('La plantilla seleccionada no tiene encabezado de imagen. Cambialo en Meta y sincronizá la plantilla.');
+            if($mediaId!=='') {
+                $wa['header_media']=CampaignMedia::metadata($mediaId,$kind);
+                $wa['header_image_url']='';
+            } else $wa['header_image_url']=WhatsAppBusinessService::hasImageHeader($wa)?($image!==''?$image:WhatsAppBusinessService::headerImageUrl($config,$wa)):'';
+            $values=WhatsAppBusinessService::bodyValues($input['whatsapp_body_values']??[]);
+            if($kind!=='campaign' && $values) throw new RuntimeException('Las variables de facturas se completan con sus datos originales.');
+            $wa['body_parameter_values']=$values;
             $waPreview=WhatsAppBusinessService::templatePreview($config,$wa,$result['phone_rows'][0]);
             $waPreview['time']=$date->format('H:i');
         }

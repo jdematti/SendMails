@@ -5,7 +5,7 @@ final class MessageSnapshot
 {
     private const FIELDS = ['subject', 'html_body', 'attachments_json', 'from_email', 'from_name',
         'reply_to', 'bcc', 'web', 'loc_prefix', 'domicilio', 'facebook', 'instagram', 'whatsapp',
-        'test_mode', 'test_email', 'language', 'category', 'components_json', 'body_variables_json', 'header_image_url'];
+        'test_mode', 'test_email', 'language', 'category', 'components_json', 'body_variables_json', 'header_image_url', 'header_media', 'body_parameter_values'];
 
     public static function capture(array $template, bool $whatsApp = false): string
     {

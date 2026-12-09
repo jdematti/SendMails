@@ -103,7 +103,12 @@ final class WhatsAppRepository
                 $defaults = $utilityDefaults[$parameterCount]
                     ?? ['client_name', 'snb', 'amount_label', 'due_date_label', 'invoice_url'];
             } else {
-                $defaults = ['razon_social', 'codigo_cliente', 'plan_contratado', 'telefono_movil', 'localidad', 'provincia'];
+                $positional = ['razon_social', 'codigo_cliente', 'plan_contratado', 'telefono_movil', 'localidad', 'provincia'];
+                $aliases=['nombre'=>'razon_social','client_name'=>'razon_social','telefono'=>'telefono_movil','phone'=>'telefono_movil','plan'=>'plan_contratado'];
+                $defaults=[];
+                foreach(self::bodyParameters($temporary) as $i=>$parameter) {
+                    $defaults[]=ctype_digit($parameter)?($positional[$i]??'variable_'.$parameter):($aliases[$parameter]??$parameter);
+                }
             }
             $variableJson = json_encode(array_slice($defaults, 0, $parameterCount), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             $stmt->execute([

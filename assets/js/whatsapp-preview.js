@@ -28,8 +28,9 @@
         const canvas = element('div', undefined, 'wa-preview-canvas');
         const bubble = element('div', undefined, 'wa-preview-bubble');
         if (data.image_url) {
-            const url = new URL(data.image_url);
-            if (url.protocol === 'https:' && !url.username && !url.password) {
+            const url = new URL(data.image_url,location.href);
+            const localMedia=url.origin===location.origin && url.pathname.endsWith('/campaign_media.php');
+            if ((url.protocol === 'https:' || localMedia) && !url.username && !url.password) {
                 const image = element('img', undefined, 'wa-preview-image');
                 image.alt = 'Imagen de la campaña'; image.referrerPolicy = 'no-referrer';
                 image.addEventListener('error', () => {

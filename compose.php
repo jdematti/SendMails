@@ -16,8 +16,12 @@ $plans = [];
 $dueDates = $isInvoice ? InvoiceRepository::recentDueDates(12) : [];
 $drafts = DraftRepository::all($composeKind);
 $waImageTemplates=[];
-foreach($waTemplates as $t) $waImageTemplates[$t['id']]=WhatsAppBusinessService::hasImageHeader($t);
-$initial = ['waImageTemplates'=>$waImageTemplates, 'defaultWaImage'=>(string)(Settings::whatsapp()['template_header_image_url']??''), 'source'=>$recipientSource, 'explicitSource'=>isset($_GET['source']), 'query'=>query_string('q'), 'tag'=>query_string('tag'), 'explicitFilters'=>isset($_GET['q']) || isset($_GET['tag']), 'kind' => $composeKind, 'csrf' => csrf_token(), 'branch' => BranchRepository::currentId(),
+$waBodyParameters=[];
+foreach($waTemplates as $t) {
+    $waImageTemplates[$t['id']]=WhatsAppBusinessService::hasImageHeader($t);
+    $waBodyParameters[$t['id']]=WhatsAppRepository::bodyParameters($t);
+}
+$initial = ['waBodyParameters'=>$waBodyParameters, 'waImageTemplates'=>$waImageTemplates, 'defaultWaImage'=>(string)(Settings::whatsapp()['template_header_image_url']??''), 'source'=>$recipientSource, 'explicitSource'=>isset($_GET['source']), 'query'=>query_string('q'), 'tag'=>query_string('tag'), 'explicitFilters'=>isset($_GET['q']) || isset($_GET['tag']), 'kind' => $composeKind, 'csrf' => csrf_token(), 'branch' => BranchRepository::currentId(),
     'permissions'=>array_filter(Access::effective(Auth::currentUser())), 'user' => (int) Auth::currentUser()['id'], 'draft' => (int) query_string('draft', '0'),
     'template' => (int) query_string('template_id', (string) ($templates[0]['id'] ?? 0)), 'now' => date('Y-m-d\TH:i')];
 require __DIR__ . '/app/layout/header.php';
@@ -90,7 +94,16 @@ require __DIR__ . '/app/layout/header.php';
                 <div class="field"><label for="name">Nombre del envío</label><input id="name" name="name" maxlength="150" placeholder="Ej.: Facturas septiembre"></div>
                 <div class="field" <?= !$isInvoice ? 'data-email-field' : '' ?>><label for="template_id"><?= $isInvoice ? 'Plantilla de factura y enlace' : 'Plantilla de email' ?></label><select id="template_id" name="template_id"><option value="">Seleccionar</option><?php foreach ($templates as $t): ?><option value="<?= (int) $t['id'] ?>"><?= e($t['name'] . ' · ' . $t['subject']) ?></option><?php endforeach; ?></select></div>
                 <div class="field" data-wa-field><label for="whatsapp_template_id">Plantilla de WhatsApp</label><select id="whatsapp_template_id" name="whatsapp_template_id"><option value="">Seleccionar</option><?php foreach ($waTemplates as $t): ?><option value="<?= (int) $t['id'] ?>"><?= e($t['name'] . ' · ' . $t['language']) ?></option><?php endforeach; ?></select></div>
-                <div class="field full" data-wa-field id="waImageField" hidden><label for="whatsapp_header_image_url">Imagen de esta campaña de WhatsApp</label><input id="whatsapp_header_image_url" name="whatsapp_header_image_url" type="url" maxlength="2048" placeholder="https://tusitio.com/imagenes/promocion.jpg"><span class="hint" id="waImageHelp">Usá una URL HTTPS pública que abra directamente una imagen JPG o PNG. Podés cambiarla en cada campaña. Mantené el archivo accesible y sin reemplazarlo durante todo el envío.</span><span class="hint" id="waImageFallback"></span></div>
+                <div class="field full" data-wa-field id="waImageField" hidden>
+                    <label for="waLocalImage">Imagen de esta campaña de WhatsApp</label>
+                    <input id="waLocalImage" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png">
+                    <input id="whatsapp_header_media_id" name="whatsapp_header_media_id" type="hidden">
+                    <span class="hint">Elegí un JPG/PNG de tu computadora, hasta 5 MB. Queda guardado de forma privada; SendMails lo sube a Meta al enviar. Límite PHP: <?= e((string)ini_get('upload_max_filesize')) ?>.</span>
+                    <div id="waLocalInfo" hidden><img id="waLocalThumb" alt="Imagen elegida para la campaña" style="max-width:240px;max-height:160px;object-fit:contain"><span id="waLocalName"></span><button id="waRemoveLocal" type="button" class="btn small secondary">Quitar imagen local</button></div>
+                    <details><summary>O usar una URL pública</summary><label for="whatsapp_header_image_url">URL de imagen (opcional)</label><input id="whatsapp_header_image_url" name="whatsapp_header_image_url" type="url" maxlength="2048" placeholder="https://tusitio.com/imagenes/promocion.jpg"><span class="hint">La URL debe abrir un JPG/PNG por HTTPS. Mantené el archivo accesible y sin reemplazarlo durante el envío.</span></details>
+                    <span class="hint" id="waImageFallback"></span>
+                </div>
+                <?php if(!$isInvoice): ?><div class="field full" data-wa-field id="waParametersPanel"><strong>Texto para esta campaña</strong><p class="hint">Personalizá las variables de la plantilla. El texto fijo y los saltos de línea se definen en Meta. Dejá un valor vacío para usar el dato automático del destinatario, si está configurado.</p><div id="waParameters" class="form-grid"></div><p id="waParametersHelp" class="hint"></p></div><?php endif; ?>
                 <div class="field"><label for="scheduled_at">Fecha y hora de inicio</label><input id="scheduled_at" name="scheduled_at" type="datetime-local" value="<?= e($initial['now']) ?>"><span class="hint">Si la fecha ya pasó, empezará en la próxima ejecución automática.</span></div>
             </div>
             <p class="hint">El siguiente paso muestra el mensaje, sus adjuntos y los destinatarios habilitados. Todavía no se envía nada.</p>

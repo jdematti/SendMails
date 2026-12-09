@@ -1,4 +1,4 @@
-param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly, [switch]$MailOnly, [switch]$WhatsAppPreviewOnly)
+param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly, [switch]$MailOnly, [switch]$WhatsAppPreviewOnly, [switch]$CampaignMediaOnly)
 $Browser = $Browser -or $Smoke
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
@@ -17,6 +17,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la base temporal local.' }
     $created=$true
     $env:SENDMAILS_TEST_DATABASE=$testName
+    if ($CampaignMediaOnly) { Run-Php 'integration.php'; Run-Php 'campaign_media.php'; return }
     if ($WhatsAppPreviewOnly) { Run-Php 'integration.php'; Run-Php 'whatsapp_campaign_preview.php'; return }
     if ($MailOnly) {
         Run-Php 'smtp_reuse_test.php'
@@ -34,7 +35,9 @@ try {
     if ($AccessOnly) { Run-Php 'access.php'; Run-Php 'access_legacy.php'; return }
     if ($AccessBrowser) {
         Run-Php 'integration.php'
+        Run-Php 'campaign_media.php'
         Run-Php 'whatsapp_campaign_preview.php'
+        Run-Php 'whatsapp_events.php'
         Run-Php 'access.php'
         Run-Php 'access_legacy.php'
         Run-Php 'prospects.php'
@@ -81,6 +84,7 @@ try {
     Run-Php 'whatsapp_events.php'
     Run-Php 'whatsapp_template_payload.php'
     Run-Php 'whatsapp_campaign_preview.php'
+    Run-Php 'campaign_media.php'
     Run-Php 'worker_dispatch.php'
     Run-Php 'purge.php'
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'deploy.ps1')

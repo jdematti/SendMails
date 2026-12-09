@@ -139,6 +139,7 @@ final class BranchRepository
         Schema::ensure();
         $pdo = Database::pdo();
         $references = [
+            'dbo.SendMail_CampaignMedia',
             'dbo.SendMail_Prospects',
             'dbo.SendMail_Templates',
             'dbo.SendMail_InvoiceTemplates',
@@ -154,7 +155,7 @@ final class BranchRepository
             $stmt = $pdo->prepare("SELECT COUNT(*) FROM $table WHERE branch_id = :id");
             $stmt->execute([':id' => $id]);
             if ((int) $stmt->fetchColumn() > 0) {
-                throw new RuntimeException('La sucursal tiene contactos, plantillas, envios o logs asociados. Desactivala en lugar de eliminarla.');
+                throw new RuntimeException('La sucursal tiene contactos, imágenes, plantillas, envios o logs asociados. Desactivala en lugar de eliminarla.');
             }
         }
 

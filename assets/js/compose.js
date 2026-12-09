@@ -6,17 +6,46 @@
     const key = ['sendmails', config.user, config.branch, config.kind].join(':');
     let ids = new Set(), rows = [], page = 1, total = 0, draftId = config.draft, revision = 0, busy = false, dirty = false;
     let pendingPlans = null;
+    let customValues = {}, parameterTemplate = null;
     const input = () => {
         const value = Object.fromEntries(new FormData(form));
         value.plans = pendingPlans ?? [...form.querySelectorAll('[name="plans[]"]:checked')].map(box => box.value);
         delete value['plans[]'];
         value.ids = [...ids]; value.include_sent = !!form.elements.include_sent?.checked;
+        value.whatsapp_body_values = {};
+        form.querySelectorAll('[data-wa-parameter]').forEach(field => {
+            delete value[field.name];
+            if(field.value.trim()) value.whatsapp_body_values[field.dataset.waParameter]=field.value.trim();
+        });
         return value;
     };
     const notice = (message, error = false) => {
         $('composeNotice').textContent = message; $('composeNotice').className = 'alert ' + (error ? 'error' : 'success');
         $('composeNotice').hidden = !message;
     };
+    function localImage() {
+        const id=form.elements.whatsapp_header_media_id.value;
+        $('waLocalInfo').hidden=!id;
+        if(id) {
+            $('waLocalThumb').src='campaign_media.php?'+new URLSearchParams({kind:config.kind,id,branch_id:config.branch});
+            $('waLocalName').textContent='Imagen guardada con esta campaña';
+        } else { $('waLocalThumb').removeAttribute('src'); $('waLocalName').textContent=''; }
+    }
+    function parameters() {
+        if(!$('waParameters')) return;
+        const id=form.elements.whatsapp_template_id.value;
+        if(parameterTemplate===id) return;
+        parameterTemplate=id; $('waParameters').replaceChildren();
+        const keys=config.waBodyParameters?.[id] || [];
+        for(const key of keys) {
+            const field=document.createElement('div'), label=document.createElement('label'), value=document.createElement('input');
+            field.className='field'; value.type='text'; value.maxLength=1024; value.dataset.waParameter=key;
+            value.name='whatsapp_body_values['+key+']'; value.id='waParameter_'+key; value.value=customValues[key] || '';
+            label.htmlFor=value.id; label.textContent='Variable {{'+key+'}}'; value.placeholder='Dato automático o texto de esta campaña';
+            field.append(label,value); $('waParameters').append(field);
+        }
+        $('waParametersHelp').textContent=!id?'Seleccioná una plantilla de WhatsApp.':keys.length?'Los valores escritos se aplican a todos los destinatarios de esta campaña.':'Esta plantilla tiene texto fijo y no contiene variables. Para cambiar la promoción, necesitás una plantilla aprobada con campos variables.';
+    }
     const channels = () => {
         const prospects = form.elements.recipient_source?.value === 'prospects';
         document.querySelectorAll('[data-prospect-field]').forEach(node => node.hidden = !prospects);
@@ -31,7 +60,8 @@
         document.querySelectorAll('[data-wa-field]').forEach(node => node.hidden = form.elements.channel.value === 'email');
         const withImage = !!config.waImageTemplates?.[form.elements.whatsapp_template_id.value];
         $('waImageField').hidden = form.elements.channel.value === 'email' || !withImage;
-        $('waImageFallback').textContent = config.defaultWaImage ? 'Si dejás el campo vacío se usa la imagen configurada para la sucursal.' : 'Esta plantilla requiere una imagen. Completá su URL antes de revisar.';
+        $('waImageFallback').textContent = config.defaultWaImage ? 'Si no elegís imagen local ni URL se usa la imagen configurada para la sucursal.' : 'Esta plantilla requiere una imagen. Elegí un archivo local o completá su URL antes de revisar.';
+        parameters();
     };
     const persist = () => {
         try {
@@ -51,6 +81,7 @@
     };
     const changed = () => { dirty = true; $('saveStatus').textContent = 'Cambios sin guardar'; extraFilters(); persist(); };
     const fill = value => {
+        customValues=value.whatsapp_body_values || {}; parameterTemplate=null;
         if (form.elements.invoice_scope) form.elements.invoice_scope.value = 'reminder';
         for (const [name, fieldValue] of Object.entries(value)) {
             if (name === 'plans') { pendingPlans = fieldValue || []; form.querySelectorAll('[name="plans[]"]').forEach(box => box.checked = pendingPlans.includes(box.value)); continue; }
@@ -59,7 +90,7 @@
             if (field.type === 'checkbox') field.checked = !!fieldValue;
             else field.value = fieldValue ?? '';
         }
-        ids = new Set((value.ids || []).map(String)); channels(); selection(); extraFilters(true);
+        ids = new Set((value.ids || []).map(String)); channels(); localImage(); selection(); extraFilters(true);
     };
     async function api(action, extra = {}) {
         const values = input();
@@ -202,8 +233,26 @@
     form.addEventListener('input', changed);
     form.elements.channel.addEventListener('change', () => { channels(); run(() => search(1)); });
     form.elements.whatsapp_template_id.addEventListener('change', () => {
-        if (!config.waImageTemplates?.[form.elements.whatsapp_template_id.value]) form.elements.whatsapp_header_image_url.value = '';
+        customValues={}; parameterTemplate=null;
+        if (!config.waImageTemplates?.[form.elements.whatsapp_template_id.value]) { form.elements.whatsapp_header_image_url.value = ''; form.elements.whatsapp_header_media_id.value=''; localImage(); }
         channels(); changed();
+    });
+    $('waLocalImage').addEventListener('change', event => {
+        const file=event.target.files[0]; if(!file) return;
+        run(async()=>{
+            if(file.size>5*1024*1024) throw new Error('La imagen supera 5 MB.');
+            const data=new FormData(); data.set('image',file); data.set('csrf_token',config.csrf);
+            const response=await fetch('campaign_media.php?'+new URLSearchParams({kind:config.kind,branch_id:config.branch}),{method:'POST',body:data,headers:{Accept:'application/json'}});
+            if(response.redirected || response.status===401 || response.status===419) throw new Error('La sesión venció. Recargá la campaña antes de cargar la imagen.');
+            const result=await response.json().catch(()=>({error:'No se pudo cargar la imagen. Revisá el límite de carga del servidor.'}));
+            if(!response.ok || !result.ok) throw new Error(result.error || 'No se pudo cargar la imagen.');
+            form.elements.whatsapp_header_media_id.value=result.media.id; form.elements.whatsapp_header_image_url.value='';
+            localImage(); changed(); notice('Imagen guardada de forma privada. Se subirá a Meta al enviar.');
+        }).finally(()=>event.target.value='');
+    });
+    $('waRemoveLocal').addEventListener('click',()=>{ form.elements.whatsapp_header_media_id.value=''; localImage(); changed(); });
+    form.elements.whatsapp_header_image_url.addEventListener('input',()=>{
+        if(form.elements.whatsapp_header_image_url.value.trim()) { form.elements.whatsapp_header_media_id.value=''; localImage(); }
     });
     form.elements.recipient_source?.addEventListener('change', () => {
         pendingPlans = null;

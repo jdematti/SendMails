@@ -59,6 +59,7 @@ final class WhatsAppBusinessService
     public static function sendTemplate(array $config, string $phone, array $template, array $context): array
     {
         self::assertConfigured($config);
+        if(!empty($template['header_media'])) $template['header_media_meta_id']=CampaignMedia::metaId($config,$template);
         $phone = WhatsAppPhone::normalizeRequired($phone, (string) ($config['country_code'] ?? '54'));
         return self::request(
             $config,
@@ -90,11 +91,14 @@ final class WhatsAppBusinessService
         }
 
         $body = [];
+        $custom=self::bodyValues($template['body_parameter_values']??[]);
+        foreach($custom as $key=>$value) if(!in_array((string)$key,$bodyParameters,true)) throw new RuntimeException('La variable {{'.$key.'}} no pertenece a esta plantilla.');
         foreach ($variables as $index => $variable) {
             $parameter = [
                 'type' => 'text',
-                'text' => self::contextValue($context, $variable),
+                'text' => $custom[$bodyParameters[$index]]??self::contextValue($context, $variable),
             ];
+            if($parameter['text']==='') throw new RuntimeException('Completá la variable {{'.$bodyParameters[$index].'}} para esta campaña o configurá su dato automático.');
             if (!ctype_digit($bodyParameters[$index])) {
                 $parameter['parameter_name'] = $bodyParameters[$index];
             }
@@ -113,9 +117,13 @@ final class WhatsAppBusinessService
             }
             $type = strtoupper((string) ($component['type'] ?? ''));
             if ($type === 'HEADER' && strtoupper((string) ($component['format'] ?? '')) === 'IMAGE') {
-                $url = self::headerImageUrl($config,$template);
+                if(!empty($template['header_media'])) {
+                    $id=trim((string)($template['header_media_meta_id']??''));
+                    if($id==='') throw new RuntimeException('La imagen local todavía no fue subida a Meta.');
+                    $image=['id'=>$id];
+                } else $image=['link'=>self::headerImageUrl($config,$template)];
                 $components[] = ['type' => 'header', 'parameters' => [
-                    ['type' => 'image', 'image' => ['link' => $url]],
+                    ['type' => 'image', 'image' => $image],
                 ]];
             }
             if ($type === 'BODY' && $body) {
@@ -172,7 +180,9 @@ final class WhatsAppBusinessService
 
     public static function templatePreview(array $config,array $template,array $context): array
     {
-        $payload=self::buildTemplatePayload($config,$template,$context);
+        $forPreview=$template;
+        if(!empty($template['header_media'])) $forPreview['header_media_meta_id']='preview-only';
+        $payload=self::buildTemplatePayload($config,$forPreview,$context);
         $values=[]; $buttonValues=[]; $image='';
         foreach($payload['components']??[] as $component) {
             if($component['type']==='body') foreach($component['parameters'] as $i=>$parameter) {
@@ -181,6 +191,7 @@ final class WhatsAppBusinessService
             if($component['type']==='header') $image=(string)($component['parameters'][0]['image']['link']??'');
             if($component['type']==='button') $buttonValues[(int)$component['index']]=(string)($component['parameters'][0]['text']??'');
         }
+        if(!empty($template['header_media'])) $image='campaign_media.php?'.http_build_query(['kind'=>$template['header_media']['kind'],'id'=>$template['header_media']['id'],'branch_id'=>$template['header_media']['branch_id']]);
         $result=['name'=>$payload['name'],'header'=>'','image_url'=>$image,'body'=>'','footer'=>'','buttons'=>[],
             'example_name'=>(string)($context['razon_social']??$context['client_name']??''),
             'example_phone'=>(string)($context['telefono_movil']??$context['phone_to']??'')];
@@ -197,6 +208,30 @@ final class WhatsAppBusinessService
             }
         }
         return $result;
+    }
+
+    public static function bodyValues($values): array
+    {
+        if(!is_array($values) || count($values)>50) throw new InvalidArgumentException('Valores de variables inválidos.');
+        $result=[];
+        foreach($values as $key=>$value) {
+            if(!preg_match('/^[a-zA-Z0-9_]+$/D',(string)$key) || !is_string($value)) throw new InvalidArgumentException('Variable de texto inválida.');
+            $value=trim($value);
+            if(mb_strlen($value)>1024 || preg_match('/[\x00-\x1f\x7f]| {4}/',$value)) throw new InvalidArgumentException('Las variables admiten hasta 1.024 caracteres en una línea, sin tabulaciones ni cuatro espacios seguidos.');
+            if($value!=='') $result[(string)$key]=$value;
+        }
+        return $result;
+    }
+
+    public static function uploadCampaignImage(array $config,string $path,string $mime,string $name): string
+    {
+        self::assertConfigured($config);
+        $response=self::request($config,'POST','/'.rawurlencode((string)$config['phone_number_id']).'/media',[
+            'messaging_product'=>'whatsapp','type'=>$mime,'file'=>new CURLFile($path,$mime,$name),
+        ],[],true);
+        $id=trim((string)($response['id']??''));
+        if($id==='') throw new RuntimeException('Meta no devolvió el identificador de la imagen.');
+        return $id;
     }
 
     public static function sendHelloWorld(array $config, string $phone): array
@@ -278,7 +313,7 @@ final class WhatsAppBusinessService
             'url_factura' => 'invoice_url',
         ];
         $key = $aliases[$variable] ?? $variable;
-        $value = $context[$key] ?? '';
+        $value = $context[$key] ?? ($key==='client_name'?($context['razon_social']??''):'');
         if (is_scalar($value)) {
             return trim((string) $value);
         }
