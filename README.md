@@ -270,4 +270,11 @@ Se revalidan permisos, sucursal, estado y versión de contactos al confirmar. Si
 
 **Actualización:** respaldar la base y ejecutar `actualizar_produccion.cmd`; incluye Composer y la migración `20261209-4`, que crea `SendMail_Prospects` y sus índices sin modificar clientes ni usuarios existentes. Si faltan extensiones PHP, Composer lo indicará y el sitio permanecerá en mantenimiento hasta completar el actualizador. Las pruebas usan datos temporales y transportes deshabilitados: `tests/run.ps1 -ProspectsOnly`, `-AccessBrowser` o la suite `-Smoke`.
 
-Observación de dependencias: al incorporar Excel, `composer audit` informó ocho avisos preexistentes sobre PHPMailer 6.10. Esta función no cambia su versión mayor; su actualización requiere una revisión separada del transporte de correo.
+PHPMailer se actualizó de 6.10.0 a 7.5.0 para resolver los ocho avisos detectados. `composer.json` requiere `^7.4` y el lock fija 7.5.0. La auditoría de Composer posterior a esta actualización no informa avisos de seguridad.
+
+
+## Actualización de PHPMailer (2026-12-09)
+
+La actualización conserva el transporte SMTP, sus opciones y las credenciales existentes; no requirió cambios de compatibilidad en `MailerService` ni cambios de esquema. Publicar con `actualizar_produccion.cmd`, que instala las dependencias del lock. No es necesario ejecutar `composer update` en producción.
+
+Validación focalizada: `tests/run.ps1 -MailOnly`. Comprueba MIME y adjuntos, aislamiento al reutilizar el mailer, integración con base temporal, campañas de clientes/potenciales, facturas (incluido modo prueba), worker y compatibilidad WhatsApp. `python tests/smtp_transport_test.py` prueba además SMTP real contra un receptor efímero en `127.0.0.1`: autenticación ficticia, UTF-8, BCC, Reply-To, List-Unsubscribe, adjuntos e imágenes inline, conexión persistente, rechazo sin reintento y recuperación. El receptor no reenvía correo ni consulta credenciales de la aplicación. Estas pruebas no validan la entrega a un proveedor externo ni su negociación TLS real.

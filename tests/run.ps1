@@ -1,4 +1,4 @@
-param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly)
+param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly, [switch]$MailOnly)
 $Browser = $Browser -or $Smoke
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
@@ -17,6 +17,17 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la base temporal local.' }
     $created=$true
     $env:SENDMAILS_TEST_DATABASE=$testName
+    if ($MailOnly) {
+        Run-Php 'smtp_reuse_test.php'
+        Run-Php 'campaign_attachments_test.php'
+        & python (Join-Path $PSScriptRoot 'smtp_transport_test.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Fallo la prueba del transporte SMTP local.' }
+        Run-Php 'integration.php'
+        Run-Php 'prospects.php'
+        Run-Php 'worker_pipeline.php'
+        Run-Php 'whatsapp_pipeline.php'
+        return
+    }
     if ($ProspectsOnly) { Run-Php 'integration.php'; Run-Php 'prospects.php'; return }
     if ($InboxOnly) { Run-Php 'access.php'; Run-Php 'whatsapp_inbox.php'; return }
     if ($AccessOnly) { Run-Php 'access.php'; Run-Php 'access_legacy.php'; return }
@@ -46,6 +57,7 @@ try {
         Write-Output 'ACCESS BROWSER OK: compatibilidad y permisos, sin errores PHP.'
         return
     }
+    Run-Php 'smtp_reuse_test.php'
     Run-Php 'campaign_attachments_test.php'
     Run-Php 'invoice_selection.php'
     Run-Php 'integration.php'
