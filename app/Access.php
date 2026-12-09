@@ -35,6 +35,9 @@ final class Access
 
     public static function migrate(PDO $pdo): void
     {
+        // Older installations can have sequence-backed IDs without a primary key.
+        // SQL Server requires an unfiltered unique key before accepting a foreign key.
+        self::ensureUserKey($pdo);
         $pdo->exec("IF OBJECT_ID('dbo.SendMail_Roles','U') IS NULL CREATE TABLE dbo.SendMail_Roles (
             id int IDENTITY PRIMARY KEY, name nvarchar(100) NOT NULL UNIQUE, revision int NOT NULL DEFAULT 1);
             IF OBJECT_ID('dbo.SendMail_Permissions','U') IS NULL CREATE TABLE dbo.SendMail_Permissions (
@@ -64,6 +67,25 @@ final class Access
             $s=$pdo->prepare("UPDATE dbo.SendMail_Users SET role_id=? WHERE role='Usuario'"); $s->execute([$id]);
             $pdo->exec("INSERT dbo.SendMail_Settings(setting_key,setting_value) VALUES ('access_seeded','1')");
         }
+    }
+
+    private static function ensureUserKey(PDO $pdo): void
+    {
+        $hasKey=$pdo->query("SELECT COUNT(*) FROM sys.indexes i
+            WHERE i.object_id=OBJECT_ID('dbo.SendMail_Users') AND i.is_unique=1
+              AND i.has_filter=0 AND i.is_disabled=0 AND i.is_hypothetical=0
+              AND (SELECT COUNT(*) FROM sys.index_columns ic WHERE ic.object_id=i.object_id
+                   AND ic.index_id=i.index_id AND ic.key_ordinal>0)=1
+              AND EXISTS (SELECT 1 FROM sys.index_columns ic JOIN sys.columns c
+                   ON c.object_id=ic.object_id AND c.column_id=ic.column_id
+                   WHERE ic.object_id=i.object_id AND ic.index_id=i.index_id
+                   AND ic.key_ordinal=1 AND c.name='id')")->fetchColumn();
+        if ((int)$hasKey>0) return;
+        $invalid=$pdo->query("SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.SendMail_Users WHERE id IS NULL)
+            OR EXISTS (SELECT id FROM dbo.SendMail_Users GROUP BY id HAVING COUNT(*)>1)
+            THEN 1 ELSE 0 END")->fetchColumn();
+        if ((int)$invalid) throw new RuntimeException('No se pueden migrar los permisos: SendMail_Users contiene IDs duplicados o nulos. Se requiere revisar esos datos sin reasignar usuarios automáticamente.');
+        $pdo->exec('CREATE UNIQUE NONCLUSTERED INDEX UX_SendMail_Users_id_Roles ON dbo.SendMail_Users(id)');
     }
 
     public static function roles(): array { return Database::pdo()->query('SELECT * FROM dbo.SendMail_Roles ORDER BY name')->fetchAll(); }

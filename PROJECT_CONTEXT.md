@@ -169,3 +169,8 @@ Leer esta referencia y los archivos del módulo solicitado. Mantener separados a
 ## Bandeja WhatsApp: indicadores y sucursales (2026-12-09)
 
 El contador de mensajes del menú y de cada conversación se muestra en un círculo rojo con texto blanco (99+ para valores mayores; el total se conserva en la descripción accesible). El título de la bandeja muestra `display_phone` de las configuraciones de WhatsApp de las sucursales autorizadas; al elegir una sucursal o conversación se muestra su teléfono. No usa `phone_number_id` como teléfono ni consulta Meta al abrir la pantalla. Cuando no hay un teléfono configurado, conserva el título sin agregar un número. Solo se muestra el selector de sucursales si hay más de una habilitada; con una se conserva su ID en un campo oculto para filtrar las consultas. Los administradores solo ven sucursales activas en este selector.
+
+
+## Compatibilidad de migración con usuarios heredados (2026-12-09)
+
+Esquema `20261209-2`: `Access::ensureUserKey()` reconoce claves únicas existentes de una sola columna `id` (sin filtros y habilitadas). Si no existen, rechaza IDs duplicados/nulos y crea `UX_SendMail_Users_id_Roles` antes de crear la FK de excepciones. No cambia IDs ni contraseñas, ni elimina filas. La migración completa conserva la transacción exterior de Schema. `tests/access_legacy.php` reproduce la ausencia de PK, comprueba conservación de usuarios, FK e idempotencia y rechazo de duplicados; se ejecuta con `tests/run.ps1 -AccessOnly` y la suite general.

@@ -17,10 +17,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la base temporal local.' }
     $created=$true
     $env:SENDMAILS_TEST_DATABASE=$testName
-    if ($AccessOnly) { Run-Php 'access.php'; return }
+    if ($AccessOnly) { Run-Php 'access.php'; Run-Php 'access_legacy.php'; return }
     if ($AccessBrowser) {
         Run-Php 'integration.php'
         Run-Php 'access.php'
+    Run-Php 'access_legacy.php'
         Run-Php 'smoke_setup.php'
         $log=Join-Path $env:TEMP ($testName+'-access-http')
         $phpExe=(Get-Command php).Source
@@ -42,6 +43,7 @@ try {
     Run-Php 'invoice_selection.php'
     Run-Php 'integration.php'
     Run-Php 'access.php'
+    Run-Php 'access_legacy.php'
     Run-Php 'invoice_select_all.php'
     Run-Php 'campaign_select_all.php'
     Run-Php 'mixed_collations.php'
