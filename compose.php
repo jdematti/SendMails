@@ -15,7 +15,9 @@ $waTemplates = WhatsAppRepository::readyTemplates($composeKind);
 $plans = [];
 $dueDates = $isInvoice ? InvoiceRepository::recentDueDates(12) : [];
 $drafts = DraftRepository::all($composeKind);
-$initial = ['source'=>$recipientSource, 'explicitSource'=>isset($_GET['source']), 'query'=>query_string('q'), 'tag'=>query_string('tag'), 'explicitFilters'=>isset($_GET['q']) || isset($_GET['tag']), 'kind' => $composeKind, 'csrf' => csrf_token(), 'branch' => BranchRepository::currentId(),
+$waImageTemplates=[];
+foreach($waTemplates as $t) $waImageTemplates[$t['id']]=WhatsAppBusinessService::hasImageHeader($t);
+$initial = ['waImageTemplates'=>$waImageTemplates, 'defaultWaImage'=>(string)(Settings::whatsapp()['template_header_image_url']??''), 'source'=>$recipientSource, 'explicitSource'=>isset($_GET['source']), 'query'=>query_string('q'), 'tag'=>query_string('tag'), 'explicitFilters'=>isset($_GET['q']) || isset($_GET['tag']), 'kind' => $composeKind, 'csrf' => csrf_token(), 'branch' => BranchRepository::currentId(),
     'permissions'=>array_filter(Access::effective(Auth::currentUser())), 'user' => (int) Auth::currentUser()['id'], 'draft' => (int) query_string('draft', '0'),
     'template' => (int) query_string('template_id', (string) ($templates[0]['id'] ?? 0)), 'now' => date('Y-m-d\TH:i')];
 require __DIR__ . '/app/layout/header.php';
@@ -88,6 +90,7 @@ require __DIR__ . '/app/layout/header.php';
                 <div class="field"><label for="name">Nombre del envío</label><input id="name" name="name" maxlength="150" placeholder="Ej.: Facturas septiembre"></div>
                 <div class="field" <?= !$isInvoice ? 'data-email-field' : '' ?>><label for="template_id"><?= $isInvoice ? 'Plantilla de factura y enlace' : 'Plantilla de email' ?></label><select id="template_id" name="template_id"><option value="">Seleccionar</option><?php foreach ($templates as $t): ?><option value="<?= (int) $t['id'] ?>"><?= e($t['name'] . ' · ' . $t['subject']) ?></option><?php endforeach; ?></select></div>
                 <div class="field" data-wa-field><label for="whatsapp_template_id">Plantilla de WhatsApp</label><select id="whatsapp_template_id" name="whatsapp_template_id"><option value="">Seleccionar</option><?php foreach ($waTemplates as $t): ?><option value="<?= (int) $t['id'] ?>"><?= e($t['name'] . ' · ' . $t['language']) ?></option><?php endforeach; ?></select></div>
+                <div class="field full" data-wa-field id="waImageField" hidden><label for="whatsapp_header_image_url">Imagen de esta campaña de WhatsApp</label><input id="whatsapp_header_image_url" name="whatsapp_header_image_url" type="url" maxlength="2048" placeholder="https://tusitio.com/imagenes/promocion.jpg"><span class="hint" id="waImageHelp">Usá una URL HTTPS pública que abra directamente una imagen JPG o PNG. Podés cambiarla en cada campaña. Mantené el archivo accesible y sin reemplazarlo durante todo el envío.</span><span class="hint" id="waImageFallback"></span></div>
                 <div class="field"><label for="scheduled_at">Fecha y hora de inicio</label><input id="scheduled_at" name="scheduled_at" type="datetime-local" value="<?= e($initial['now']) ?>"><span class="hint">Si la fecha ya pasó, empezará en la próxima ejecución automática.</span></div>
             </div>
             <p class="hint">El siguiente paso muestra el mensaje, sus adjuntos y los destinatarios habilitados. Todavía no se envía nada.</p>
@@ -103,5 +106,6 @@ require __DIR__ . '/app/layout/header.php';
     </form>
 </section>
 <script type="application/json" id="composeConfig"><?= json_encode($initial, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
-<script src="assets/js/compose.js" defer></script>
+<script src="assets/js/whatsapp-preview.js?v=<?= (int)filemtime(__DIR__.'/assets/js/whatsapp-preview.js') ?>" defer></script>
+<script src="assets/js/compose.js?v=<?= (int)filemtime(__DIR__.'/assets/js/compose.js') ?>" defer></script>
 <?php require __DIR__ . '/app/layout/footer.php'; ?>

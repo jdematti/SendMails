@@ -278,3 +278,18 @@ PHPMailer se actualizó de 6.10.0 a 7.5.0 para resolver los ocho avisos detectad
 La actualización conserva el transporte SMTP, sus opciones y las credenciales existentes; no requirió cambios de compatibilidad en `MailerService` ni cambios de esquema. Publicar con `actualizar_produccion.cmd`, que instala las dependencias del lock. No es necesario ejecutar `composer update` en producción.
 
 Validación focalizada: `tests/run.ps1 -MailOnly`. Comprueba MIME y adjuntos, aislamiento al reutilizar el mailer, integración con base temporal, campañas de clientes/potenciales, facturas (incluido modo prueba), worker y compatibilidad WhatsApp. `python tests/smtp_transport_test.py` prueba además SMTP real contra un receptor efímero en `127.0.0.1`: autenticación ficticia, UTF-8, BCC, Reply-To, List-Unsubscribe, adjuntos e imágenes inline, conexión persistente, rechazo sin reintento y recuperación. El receptor no reenvía correo ni consulta credenciales de la aplicación. Estas pruebas no validan la entrega a un proveedor externo ni su negociación TLS real.
+
+
+## Vista previa de WhatsApp e imagen por campaña (2026-12-09)
+
+En una campaña solo WhatsApp, la revisión no carga ni muestra asunto, HTML, adjuntos o datos de prueba de email. Los envíos mixtos conservan las dos revisiones. La vista previa de WhatsApp representa una burbuja con imagen, encabezado, cuerpo personalizado para el primer destinatario, pie, hora programada de ejemplo y botones no interactivos. El texto se construye con los mismos parámetros que el payload de Meta y se muestra sin ejecutar HTML; admite formato básico de WhatsApp. La representación es orientativa y puede variar según el dispositivo.
+
+Para cambiar la imagen en cada campaña:
+
+1. Usar en Meta una plantilla aprobada con encabezado de tipo **Imagen** y sincronizarla en SendMails. La imagen de muestra usada al aprobar la plantilla no se toma automáticamente como imagen del envío.
+2. Publicar el JPG/PNG en una URL HTTPS pública que responda directamente con la imagen. En el paso Mensaje, seleccionar la plantilla y completar **Imagen de esta campaña de WhatsApp**. Este campo recibe una URL, no una carga de archivos locales. Si se deja vacío, se usa la imagen configurada en WhatsApp / Meta de la sucursal.
+3. Revisar la imagen y el texto antes de confirmar. El archivo debe permanecer accesible y sin reemplazarse mientras corre el envío, especialmente si está programado. El navegador avisa si no puede cargar la imagen; el servidor no descarga ni valida el contenido remoto.
+
+La URL efectiva se guarda como `header_image_url` en el snapshot de WhatsApp y el worker la prioriza sobre la configuración global. Los lotes anteriores sin ese campo mantienen el comportamiento previo. No hay migración nueva ni modificación de lotes ya confirmados. Actualizar con el script habitual y recargar la página; las versiones de los scripts del compositor se renuevan al cambiar los archivos.
+
+Pruebas: `tests/run.ps1 -WhatsAppPreviewOnly` comprueba separación de canales, URL por campaña, snapshot, sustitución de variables, pie/botones y validación de URL. `-AccessBrowser` incluye `tests/browser_whatsapp_preview.cjs` para WhatsApp, borradores, imagen, móvil, envío mixto y email, con imágenes interceptadas y sin envíos externos. Referencia de la API: [plantillas con medios de Meta](https://www.postman.com/meta/whatsapp-business-platform/request/2qbotrb/send-message-template-media).

@@ -1,4 +1,4 @@
-param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly, [switch]$MailOnly)
+param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly, [switch]$MailOnly, [switch]$WhatsAppPreviewOnly)
 $Browser = $Browser -or $Smoke
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
@@ -17,6 +17,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la base temporal local.' }
     $created=$true
     $env:SENDMAILS_TEST_DATABASE=$testName
+    if ($WhatsAppPreviewOnly) { Run-Php 'integration.php'; Run-Php 'whatsapp_campaign_preview.php'; return }
     if ($MailOnly) {
         Run-Php 'smtp_reuse_test.php'
         Run-Php 'campaign_attachments_test.php'
@@ -33,6 +34,7 @@ try {
     if ($AccessOnly) { Run-Php 'access.php'; Run-Php 'access_legacy.php'; return }
     if ($AccessBrowser) {
         Run-Php 'integration.php'
+        Run-Php 'whatsapp_campaign_preview.php'
         Run-Php 'access.php'
         Run-Php 'access_legacy.php'
         Run-Php 'prospects.php'
@@ -50,6 +52,9 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Fallo la revision de usabilidad.' }
         & node (Join-Path $PSScriptRoot 'browser_prospects.cjs')
         if ($LASTEXITCODE -ne 0) { throw 'Fallo el navegador de contactos potenciales.' }
+        Run-Php 'whatsapp_campaign_preview.php'
+        & node (Join-Path $PSScriptRoot 'browser_whatsapp_preview.cjs')
+        if ($LASTEXITCODE -ne 0) { throw 'Fallo la vista previa de WhatsApp.' }
         if (Select-String -LiteralPath ($log+'.err') -Pattern 'PHP (Warning|Fatal|Parse|Deprecated|Notice)' -Quiet) { throw 'PHP registro errores en la prueba de permisos.' }
         Run-Php 'worker_pipeline.php'
         Run-Php 'whatsapp_pipeline.php'
@@ -75,6 +80,7 @@ try {
     Run-Php 'management_lists.php'
     Run-Php 'whatsapp_events.php'
     Run-Php 'whatsapp_template_payload.php'
+    Run-Php 'whatsapp_campaign_preview.php'
     Run-Php 'worker_dispatch.php'
     Run-Php 'purge.php'
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'deploy.ps1')

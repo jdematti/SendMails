@@ -29,6 +29,9 @@
 
         document.querySelectorAll('[data-email-field]').forEach(node => node.hidden = form.elements.channel.value === 'whatsapp' || (prospects && node.hasAttribute('data-client-field')));
         document.querySelectorAll('[data-wa-field]').forEach(node => node.hidden = form.elements.channel.value === 'email');
+        const withImage = !!config.waImageTemplates?.[form.elements.whatsapp_template_id.value];
+        $('waImageField').hidden = form.elements.channel.value === 'email' || !withImage;
+        $('waImageFallback').textContent = config.defaultWaImage ? 'Si dejás el campo vacío se usa la imagen configurada para la sucursal.' : 'Esta plantilla requiere una imagen. Completá su URL antes de revisar.';
     };
     const persist = () => {
         try {
@@ -144,14 +147,17 @@
         $('reviewTest').hidden = !result.preview.test;
         $('reviewTest').textContent = 'Modo prueba: los emails irán a ' + result.preview.test_email + '. Las facturas reales no se marcarán como enviadas. WhatsApp, si está seleccionado, usa los destinatarios reales.';
         $('reviewSchedule').textContent = 'Inicio: ' + result.scheduled_at;
-        $('reviewSubject').textContent = 'Asunto: ' + result.preview.subject + ' · Ejemplo: ' + result.preview.example;
-        $('reviewFrame').srcdoc = result.preview.html; $('reviewFrame').hidden = input().channel === 'whatsapp';
+        const hasEmail = result.preview.email_enabled ?? (input().channel !== 'whatsapp');
+        $('reviewSubject').hidden = !hasEmail;
+        $('reviewSubject').textContent = hasEmail ? 'Asunto: ' + result.preview.subject + ' · Ejemplo: ' + result.preview.example : '';
+        $('reviewFrame').srcdoc = hasEmail ? result.preview.html : ''; $('reviewFrame').hidden = !hasEmail;
         $('reviewAttachments').replaceChildren();
-        for (const attachment of result.preview.attachments) {
+        $('reviewAttachments').hidden = !hasEmail;
+        for (const attachment of hasEmail ? result.preview.attachments : []) {
             const li = document.createElement('li'); li.textContent = 'Adjunto: ' + attachment.name + ' (' + Math.ceil(attachment.size / 1024) + ' KB)'; $('reviewAttachments').append(li);
         }
         const wa = result.preview.whatsapp;
-        $('reviewWhatsApp').textContent = wa ? 'WhatsApp · ' + wa.name + '\n' + (wa.components || []).filter(item => item.type === 'BODY').map(item => item.text || '').join('\n') : '';
+        window.renderWhatsAppPreview($('reviewWhatsApp'), wa);
         step(3);
     }
     document.querySelectorAll('[data-step]').forEach(button => button.addEventListener('click', () => { if (!busy) step(button.dataset.step); }));
@@ -195,6 +201,10 @@
     form.addEventListener('submit', event => { event.preventDefault(); run(() => search(1)); });
     form.addEventListener('input', changed);
     form.elements.channel.addEventListener('change', () => { channels(); run(() => search(1)); });
+    form.elements.whatsapp_template_id.addEventListener('change', () => {
+        if (!config.waImageTemplates?.[form.elements.whatsapp_template_id.value]) form.elements.whatsapp_header_image_url.value = '';
+        channels(); changed();
+    });
     form.elements.recipient_source?.addEventListener('change', () => {
         pendingPlans = null;
         ids.clear(); form.elements.manual_emails.value = ''; form.elements.tag.value = '';

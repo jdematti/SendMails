@@ -6,7 +6,7 @@ final class ComposeService
     public static function input(array $data): array
     {
         $result = [];
-        foreach (['name', 'channel', 'scheduled_at', 'q', 'due_date', 'status', 'snb', 'email', 'phone', 'client_name', 'manual_emails'] as $key) {
+        foreach (['name', 'channel', 'scheduled_at', 'q', 'due_date', 'status', 'snb', 'email', 'phone', 'client_name', 'manual_emails', 'whatsapp_header_image_url'] as $key) {
             $result[$key] = is_scalar($data[$key] ?? null) ? trim((string) $data[$key]) : '';
         }
         if (!in_array($result['channel'], ['email', 'whatsapp', 'both'], true)) $result['channel'] = 'email';
@@ -16,6 +16,7 @@ final class ComposeService
             $result[$key] = array_values(array_unique(array_map('strval', array_filter($values, 'is_scalar'))));
         }
         if (count($result['ids']) > 20000 || count($result['plans']) > 100) throw new InvalidArgumentException('La seleccion supera el limite permitido.');
+        if(strlen($result['whatsapp_header_image_url'])>2048) throw new InvalidArgumentException('La URL de la imagen supera 2.048 caracteres.');
         $result['recipient_source']=$data['recipient_source']??'clients';
         if(!in_array($result['recipient_source'],['clients','prospects'],true)) throw new InvalidArgumentException('Origen de destinatarios inválido.');
         $result['tag']=is_scalar($data['tag']??'')?mb_substr(trim((string)($data['tag']??'')),0,150):'';
@@ -104,7 +105,8 @@ final class ComposeService
         if ($input['name'] === '') throw new RuntimeException('Ingresa un nombre para identificar el envio.');
         $date = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $input['scheduled_at']);
         if (!$date || $date->format('Y-m-d\TH:i') !== $input['scheduled_at']) throw new RuntimeException('Selecciona una fecha y hora valida.');
-        $template = $kind === 'invoice' ? InvoiceRepository::findTemplate($input['template_id']) : TemplateRepository::find($input['template_id']);
+        $hasEmail=$input['channel']!=='whatsapp';
+        $template = $kind === 'invoice' ? InvoiceRepository::findTemplate($input['template_id']) : ($hasEmail?TemplateRepository::find($input['template_id']):null);
         if (($kind === 'invoice' || $input['channel'] !== 'whatsapp') && (!$template || empty($template['is_active']))) {
             throw new RuntimeException('Selecciona una plantilla activa.');
         }
@@ -137,21 +139,26 @@ final class ComposeService
         if (($input['channel'] !== 'whatsapp' && !$result['email_rows']) || ($input['channel'] !== 'email' && !$result['phone_rows'])) {
             throw new RuntimeException('No hay destinatarios habilitados para uno de los canales elegidos. Ajusta la seleccion o el canal.');
         }
+        $waPreview=null;
         if ($wa !== null) {
-            WhatsAppBusinessService::buildTemplatePayload($config, $wa, $result['phone_rows'][0]);
+            $image=trim((string)($input['whatsapp_header_image_url']??''));
+            if($image!=='' && !WhatsAppBusinessService::hasImageHeader($wa)) throw new RuntimeException('La plantilla seleccionada no tiene encabezado de imagen. Cambialo en Meta y sincronizá la plantilla.');
+            $wa['header_image_url']=WhatsAppBusinessService::hasImageHeader($wa)?($image!==''?$image:WhatsAppBusinessService::headerImageUrl($config,$wa)):'';
+            $waPreview=WhatsAppBusinessService::templatePreview($config,$wa,$result['phone_rows'][0]);
+            $waPreview['time']=$date->format('H:i');
         }
         $example = $result['email_rows'][0] ?? $rows[0];
         $context = $kind === 'invoice' ? array_merge($template ?? [], $example) : $example;
         $render = $kind === 'invoice' ? [InvoiceMailerService::class, 'render'] : [MailerService::class, 'render'];
-        $attachments = CampaignAttachments::fromJson($template['attachments_json'] ?? null);
-        $result['preview'] = ['subject' => $render((string) ($template['subject'] ?? ''), $context),
-            'html' => $render((string) ($template['html_body'] ?? ''), $context),
-            'example' => (string) ($example['email'] ?? ''),
+        $attachments = $hasEmail?CampaignAttachments::fromJson($template['attachments_json'] ?? null):[];
+        $result['preview'] = ['email_enabled'=>$hasEmail,'subject' => $hasEmail?$render((string) ($template['subject'] ?? ''), $context):'',
+            'html' => $hasEmail?$render((string) ($template['html_body'] ?? ''), $context):'',
+            'example' => $hasEmail?(string) ($example['email'] ?? ''):'',
             'test' => $kind === 'invoice' && !empty($template['test_mode']) && $input['channel'] !== 'whatsapp',
-            'test_email' => (string) ($template['test_email'] ?? ''),
+            'test_email' => $hasEmail?(string) ($template['test_email'] ?? ''):'',
             'attachments' => array_map(static fn(array $file): array => array_intersect_key($file, array_flip(['name', 'size', 'mime'])), $attachments),
-            'whatsapp' => $wa ? ['name' => $wa['name'], 'components' => json_decode((string) $wa['components_json'], true)] : null];
-        $result['snapshot'] = $template ? MessageSnapshot::capture($template) : null;
+            'whatsapp' => $waPreview];
+        $result['snapshot'] = $hasEmail && $template ? MessageSnapshot::capture($template) : null;
         $result['wa_snapshot'] = $wa ? MessageSnapshot::capture($wa, true) : null;
         $result['scheduled_at'] = $date->format('Y-m-d H:i:00');
         return $result;

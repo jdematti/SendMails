@@ -29,8 +29,21 @@
 .stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:1rem; margin:1rem 0; }
 .stat-card { background:white; border:1px solid #d9e5e6; border-radius:12px; padding:1.1rem; display:flex; flex-direction:column; gap:.4rem; }
 .stat-card strong { font-size:1.8rem; color:#167b78; }
-#reviewWhatsApp { white-space:pre-wrap; padding:1rem; background:#edf6ee; border-radius:8px; margin:1rem 0; }
+#reviewWhatsApp { padding:0; background:transparent; margin:1rem 0; }
 #reviewWhatsApp:empty { display:none; }
+.wa-campaign-preview { width:360px; max-width:100%; border:1px solid #dedbd6; border-radius:9px; overflow:hidden; color:#17212b; background:#fff; }
+.wa-preview-heading { display:flex; flex-direction:column; gap:.25rem; padding:1rem; background:#fff; }
+.wa-preview-heading small { color:#667781; overflow-wrap:anywhere; }
+.wa-preview-canvas { padding:1rem 1.25rem; background-color:#eae6df; background-image:radial-gradient(#d3cdc3 .65px,transparent .65px); background-size:12px 12px; }
+.wa-preview-bubble { background:#fff; border-radius:0 8px 8px; padding:5px; box-shadow:0 1px 2px #0002; overflow:hidden; }
+.wa-preview-image { display:block; width:100%; height:auto; max-height:320px; object-fit:contain; border-radius:5px; }
+.wa-preview-body,.wa-preview-text-header { display:block; padding:.4rem .3rem; white-space:pre-wrap; overflow-wrap:anywhere; font-size:.9rem; line-height:1.5; }
+.wa-preview-body code { color:inherit; white-space:pre-wrap; }
+.wa-preview-footer { color:#667781; padding:.3rem; font-size:.8rem; white-space:pre-wrap; overflow-wrap:anywhere; }
+.wa-preview-time { display:block; text-align:right; color:#667781; font-size:.65rem; padding:.1rem .35rem .3rem; }
+.wa-preview-button { border-top:1px solid #eee; color:#087bb5; padding:.65rem; text-align:center; font-size:.9rem; }
+.wa-preview-example { margin:0; padding:.65rem; color:#667781; font-size:.75rem; overflow-wrap:anywhere; }
+.wa-preview-image-error { margin:.3rem; font-size:.8rem; color:#b42318; }
 #reviewFrame { width:100%; min-height:450px; border:1px solid #d9e5e6; }
 .pagination { justify-content:center; }
 progress { accent-color:#168b87; max-width:140px; width:100%; }

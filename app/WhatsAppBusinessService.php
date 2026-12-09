@@ -113,10 +113,7 @@ final class WhatsAppBusinessService
             }
             $type = strtoupper((string) ($component['type'] ?? ''));
             if ($type === 'HEADER' && strtoupper((string) ($component['format'] ?? '')) === 'IMAGE') {
-                $url = trim((string) ($config['template_header_image_url'] ?? ''));
-                if (!filter_var($url, FILTER_VALIDATE_URL) || parse_url($url, PHP_URL_SCHEME) !== 'https') {
-                    throw new RuntimeException('La plantilla requiere un logo. Carga su URL HTTPS en WhatsApp / Meta para esta sucursal.');
-                }
+                $url = self::headerImageUrl($config,$template);
                 $components[] = ['type' => 'header', 'parameters' => [
                     ['type' => 'image', 'image' => ['link' => $url]],
                 ]];
@@ -151,6 +148,55 @@ final class WhatsAppBusinessService
             $templatePayload['components'] = $components;
         }
         return $templatePayload;
+    }
+
+    public static function hasImageHeader(array $template): bool
+    {
+        $definition=json_decode((string)($template['components_json']??'[]'),true);
+        foreach(is_array($definition)?$definition:[] as $component) {
+            if(is_array($component) && strtoupper((string)($component['type']??''))==='HEADER' && strtoupper((string)($component['format']??''))==='IMAGE') return true;
+        }
+        return false;
+    }
+
+    public static function headerImageUrl(array $config,array $template): string
+    {
+        // Explicit snapshot value takes precedence; old snapshots keep their fallback.
+        $url=trim((string)($template['header_image_url']??$config['template_header_image_url']??''));
+        if(!filter_var($url,FILTER_VALIDATE_URL) || parse_url($url,PHP_URL_SCHEME)!=='https'
+            || parse_url($url,PHP_URL_USER)!==null || parse_url($url,PHP_URL_PASS)!==null) {
+            throw new RuntimeException('La plantilla requiere una imagen (logo o promoción). Ingresá una URL HTTPS pública en la campaña o configurala en WhatsApp / Meta.');
+        }
+        return $url;
+    }
+
+    public static function templatePreview(array $config,array $template,array $context): array
+    {
+        $payload=self::buildTemplatePayload($config,$template,$context);
+        $values=[]; $buttonValues=[]; $image='';
+        foreach($payload['components']??[] as $component) {
+            if($component['type']==='body') foreach($component['parameters'] as $i=>$parameter) {
+                $values['{{'.($parameter['parameter_name']??($i+1)).'}}']=$parameter['text'];
+            }
+            if($component['type']==='header') $image=(string)($component['parameters'][0]['image']['link']??'');
+            if($component['type']==='button') $buttonValues[(int)$component['index']]=(string)($component['parameters'][0]['text']??'');
+        }
+        $result=['name'=>$payload['name'],'header'=>'','image_url'=>$image,'body'=>'','footer'=>'','buttons'=>[],
+            'example_name'=>(string)($context['razon_social']??$context['client_name']??''),
+            'example_phone'=>(string)($context['telefono_movil']??$context['phone_to']??'')];
+        $definition=json_decode((string)($template['components_json']??'[]'),true);
+        $result['components']=is_array($definition)?$definition:[];
+        foreach($result['components'] as $component) {
+            $type=strtoupper((string)($component['type']??''));
+            if($type==='HEADER' && strtoupper((string)($component['format']??''))==='TEXT') $result['header']=(string)($component['text']??'');
+            if($type==='BODY') $result['body']=strtr((string)($component['text']??''),$values);
+            if($type==='FOOTER') $result['footer']=(string)($component['text']??'');
+            if($type==='BUTTONS') foreach($component['buttons']??[] as $i=>$button) {
+                $result['buttons'][]=['type'=>(string)($button['type']??''),'text'=>(string)($button['text']??''),
+                    'url'=>str_replace('{{1}}',$buttonValues[$i]??'',(string)($button['url']??''))];
+            }
+        }
+        return $result;
     }
 
     public static function sendHelloWorld(array $config, string $phone): array
