@@ -1,4 +1,4 @@
-param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly, [switch]$MailOnly, [switch]$WhatsAppPreviewOnly, [switch]$CampaignMediaOnly)
+param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly, [switch]$MailOnly, [switch]$WhatsAppPreviewOnly, [switch]$CampaignMediaOnly, [switch]$TemplateEditOnly, [switch]$WhatsAppBrowserOnly)
 $Browser = $Browser -or $Smoke
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
@@ -17,6 +17,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la base temporal local.' }
     $created=$true
     $env:SENDMAILS_TEST_DATABASE=$testName
+    if ($TemplateEditOnly) { Run-Php 'integration.php'; Run-Php 'whatsapp_template_edit.php'; return }
     if ($CampaignMediaOnly) { Run-Php 'integration.php'; Run-Php 'campaign_media.php'; return }
     if ($WhatsAppPreviewOnly) { Run-Php 'integration.php'; Run-Php 'whatsapp_campaign_preview.php'; return }
     if ($MailOnly) {
@@ -33,8 +34,28 @@ try {
     if ($ProspectsOnly) { Run-Php 'integration.php'; Run-Php 'prospects.php'; return }
     if ($InboxOnly) { Run-Php 'access.php'; Run-Php 'whatsapp_inbox.php'; return }
     if ($AccessOnly) { Run-Php 'access.php'; Run-Php 'access_legacy.php'; return }
+    if ($WhatsAppBrowserOnly) {
+        Run-Php 'integration.php'
+        Run-Php 'whatsapp_template_edit.php'
+        Run-Php 'smoke_setup.php'
+        Run-Php 'whatsapp_campaign_preview.php'
+        $log=Join-Path $env:TEMP ($testName+'-whatsapp-http')
+        $phpExe=(Get-Command php).Source
+        $server=Start-Process -FilePath $phpExe -ArgumentList @('-d',('disable_functions='+$noTransport),'-S','127.0.0.1:8765','tests/smoke_router.php') -WorkingDirectory $project -WindowStyle Hidden -RedirectStandardOutput ($log+'.out') -RedirectStandardError ($log+'.err') -PassThru
+        Start-Sleep -Milliseconds 500
+        if ($server.HasExited) { throw 'No se pudo iniciar el servidor de WhatsApp.' }
+        & node (Join-Path $PSScriptRoot 'browser_whatsapp_preview.cjs')
+        if ($LASTEXITCODE -ne 0) { throw 'Fallo el compositor WhatsApp en navegador.' }
+        if (Select-String -LiteralPath ($log+'.err') -Pattern 'PHP (Warning|Fatal|Parse|Deprecated|Notice)' -Quiet) { throw 'PHP registro errores en el compositor WhatsApp.' }
+        Run-Php 'worker_pipeline.php'
+        Run-Php 'whatsapp_pipeline.php'
+        Run-Php 'whatsapp_inbox.php'
+        Write-Output 'WHATSAPP BROWSER OK: modos de texto, permisos, aprobacion simulada y worker.'
+        return
+    }
     if ($AccessBrowser) {
         Run-Php 'integration.php'
+        Run-Php 'whatsapp_template_edit.php'
         Run-Php 'campaign_media.php'
         Run-Php 'whatsapp_campaign_preview.php'
         Run-Php 'whatsapp_events.php'
@@ -85,6 +106,7 @@ try {
     Run-Php 'whatsapp_template_payload.php'
     Run-Php 'whatsapp_campaign_preview.php'
     Run-Php 'campaign_media.php'
+    Run-Php 'whatsapp_template_edit.php'
     Run-Php 'worker_dispatch.php'
     Run-Php 'purge.php'
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'deploy.ps1')

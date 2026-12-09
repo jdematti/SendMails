@@ -62,6 +62,11 @@
         $('waImageField').hidden = form.elements.channel.value === 'email' || !withImage;
         $('waImageFallback').textContent = config.defaultWaImage ? 'Si no elegís imagen local ni URL se usa la imagen configurada para la sucursal.' : 'Esta plantilla requiere una imagen. Elegí un archivo local o completá su URL antes de revisar.';
         parameters();
+        if($('whatsapp_text_mode')) {
+            const full=$('whatsapp_text_mode').value==='full';
+            $('waFullText').hidden=!full;
+            $('waParametersPanel').hidden=channel==='email' || full;
+        }
     };
     const persist = () => {
         try {
@@ -234,9 +239,39 @@
     form.elements.channel.addEventListener('change', () => { channels(); run(() => search(1)); });
     form.elements.whatsapp_template_id.addEventListener('change', () => {
         customValues={}; parameterTemplate=null;
+        if($('whatsapp_edit_id')) { $('whatsapp_edit_id').value=''; $('whatsapp_text').value=config.waTexts?.[form.elements.whatsapp_template_id.value] || ''; $('waApprovalStatus').textContent='Solicitá aprobación para este texto.'; }
         if (!config.waImageTemplates?.[form.elements.whatsapp_template_id.value]) { form.elements.whatsapp_header_image_url.value = ''; form.elements.whatsapp_header_media_id.value=''; localImage(); }
         channels(); changed();
     });
+    $('whatsapp_text_mode')?.addEventListener('change',()=>{
+        if($('whatsapp_text_mode').value==='full' && !$('whatsapp_text').value) $('whatsapp_text').value=config.waTexts?.[form.elements.whatsapp_template_id.value] || '';
+        channels(); changed();
+    });
+    $('waSubmitText')?.addEventListener('click',()=>run(async()=>{
+        if(!confirm('Se actualizará la misma plantilla en Meta para todas las sucursales que la usan. El envío quedará bloqueado hasta su aprobación. ¿Solicitar el cambio?')) return;
+        saved(await api('save')); // Recoverable draft even if the external request times out.
+        const result=await api('meta_submit');
+        $('whatsapp_edit_id').value=result.meta_edit.id;
+        $('waApprovalStatus').textContent=result.meta_edit.detail;
+        changed(); saved(await api('save')); notice(result.meta_edit.detail,result.meta_edit.status==='error');
+    }));
+    $('waCheckText')?.addEventListener('click',()=>run(async()=>{
+        const result=await api('meta_check');
+        $('whatsapp_edit_id').value=result.meta_edit.id; changed(); saved(await api('save'));
+        $('waApprovalStatus').textContent=result.meta_edit.detail;
+        if(result.meta_edit.status==='approved') {
+            const id=form.elements.whatsapp_template_id.value; config.waBodyParameters[id]=[]; config.waTexts[id]=$('whatsapp_text').value; parameterTemplate=null; channels();
+        }
+        notice(result.meta_edit.detail,result.meta_edit.status==='rejected' || result.meta_edit.status==='conflict');
+    }));
+    $('waDiscardText')?.addEventListener('click',()=>run(async()=>{
+        if(!$('whatsapp_edit_id').value) throw new Error('No hay una solicitud seleccionada.');
+        if(!confirm('Esto descarta la solicitud en SendMails. No revierte el texto ni cancela la revisión en Meta. ¿Continuar?')) return;
+        const result=await api('meta_discard');
+        $('whatsapp_edit_id').value=''; $('waApprovalStatus').textContent=result.meta_edit.detail;
+        changed(); saved(await api('save')); notice(result.meta_edit.detail);
+    }));
+    $('whatsapp_text')?.addEventListener('input',()=>{ $('waApprovalStatus').textContent='Si cambiaste el texto solicitado, necesitás una nueva revisión.'; });
     $('waLocalImage').addEventListener('change', event => {
         const file=event.target.files[0]; if(!file) return;
         run(async()=>{

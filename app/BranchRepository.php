@@ -140,6 +140,7 @@ final class BranchRepository
         $pdo = Database::pdo();
         $references = [
             'dbo.SendMail_CampaignMedia',
+            'dbo.SendMail_WhatsAppTemplateEdits',
             'dbo.SendMail_Prospects',
             'dbo.SendMail_Templates',
             'dbo.SendMail_InvoiceTemplates',

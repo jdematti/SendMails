@@ -33,6 +33,7 @@ require_once __DIR__ . '/WhatsAppApiException.php';
 require_once __DIR__ . '/WhatsAppRepository.php';
 require_once __DIR__ . '/WhatsAppBusinessService.php';
 require_once __DIR__ . '/CampaignMedia.php';
+require_once __DIR__ . '/WhatsAppTemplateEdit.php';
 require_once __DIR__ . '/MailerService.php';
 require_once __DIR__ . '/InvoiceMailerService.php';
 require_once __DIR__ . '/WhatsAppMailerService.php';

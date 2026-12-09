@@ -56,23 +56,53 @@ final class WhatsAppBusinessService
         return $templates;
     }
 
+    public static function fetchTemplate(array $config,string $id): array
+    {
+        self::assertConfigured($config);
+        // Listing through the configured WABA also verifies template ownership.
+        foreach(self::fetchTemplates($config) as $template) if((string)($template['id']??'')===$id) return $template;
+        throw new RuntimeException('La plantilla no pertenece a la cuenta de Meta configurada.');
+    }
+
+    public static function editTemplate(array $config,string $id,array $components): void
+    {
+        self::assertConfigured($config);
+        $response=self::request($config,'POST','/'.rawurlencode($id),['components'=>$components]);
+        if(empty($response['success'])) throw new RuntimeException('Meta no confirmó la modificación. Consultá el estado antes de reintentar.');
+    }
+
+    public static function uploadTemplateSample(array $config,array $file): string
+    {
+        self::assertConfigured($config);
+        if(empty($config['app_id'])) throw new RuntimeException('Configurá el App ID en WhatsApp / Meta para subir la muestra de la plantilla.');
+        $session=self::request($config,'POST','/'.rawurlencode($config['app_id']).'/uploads',null,
+            ['file_name'=>'campana.'.($file['mime']==='image/png'?'png':'jpg'),'file_length'=>strlen($file['bytes']),'file_type'=>$file['mime']]);
+        $id=(string)($session['id']??'');
+        if(!str_starts_with($id,'upload:') || preg_match('/[\r\n]/',$id)) throw new RuntimeException('Meta no devolvió una sesión de carga válida.');
+        $result=self::request($config,'POST','/'.$id,null,[],false,$file['bytes']);
+        return (string)($result['h']??'')?:throw new RuntimeException('Meta no devolvió la muestra de imagen.');
+    }
+
     public static function sendTemplate(array $config, string $phone, array $template, array $context): array
     {
         self::assertConfigured($config);
-        if(!empty($template['header_media'])) $template['header_media_meta_id']=CampaignMedia::metaId($config,$template);
-        $phone = WhatsAppPhone::normalizeRequired($phone, (string) ($config['country_code'] ?? '54'));
-        return self::request(
-            $config,
-            'POST',
-            '/' . rawurlencode((string) $config['phone_number_id']) . '/messages',
-            [
-                'messaging_product' => 'whatsapp',
-                'recipient_type' => 'individual',
-                'to' => $phone,
-                'type' => 'template',
-                'template' => self::buildTemplatePayload($config, $template, $context),
-            ]
-        );
+        return WhatsAppTemplateEdit::withLock((string)($template['meta_template_id']??''),function() use($config,$phone,$template,$context): array {
+            WhatsAppTemplateEdit::assertSendable($config,$template);
+            if(!empty($template['header_media'])) $template['header_media_meta_id']=CampaignMedia::metaId($config,$template);
+            $phone = WhatsAppPhone::normalizeRequired($phone, (string) ($config['country_code'] ?? '54'));
+            return self::request(
+                $config,
+                'POST',
+                '/' . rawurlencode((string) $config['phone_number_id']) . '/messages',
+                [
+                    'messaging_product' => 'whatsapp',
+                    'recipient_type' => 'individual',
+                    'to' => $phone,
+                    'type' => 'template',
+                    'template' => self::buildTemplatePayload($config, $template, $context),
+                ]
+            );
+        });
     }
 
     public static function buildTemplatePayload(array $config, array $template, array $context): array
@@ -320,7 +350,7 @@ final class WhatsAppBusinessService
         return '';
     }
 
-    private static function request(array $config, string $method, string $path, ?array $payload = null, array $query = [], bool $multipart = false): array
+    private static function request(array $config, string $method, string $path, ?array $payload = null, array $query = [], bool $multipart = false, ?string $rawBody = null): array
     {
         if (!function_exists('curl_init')) {
             throw new RuntimeException('La extension cURL de PHP es necesaria para WhatsApp.');
@@ -351,7 +381,10 @@ final class WhatsAppBusinessService
             CURLOPT_CUSTOMREQUEST => strtoupper($method),
             CURLOPT_HTTPHEADER => $headers,
         ];
-        if ($multipart) {
+        if ($rawBody !== null) {
+            $options[CURLOPT_HTTPHEADER] = ['Authorization: OAuth '.(string)$config['access_token'],'Accept: application/json','Content-Type: application/octet-stream','file_offset: 0'];
+            $options[CURLOPT_POSTFIELDS] = $rawBody;
+        } elseif ($multipart) {
             $options[CURLOPT_POSTFIELDS] = $payload;
         } elseif ($payload !== null) {
             $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

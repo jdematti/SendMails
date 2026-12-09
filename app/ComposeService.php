@@ -6,7 +6,7 @@ final class ComposeService
     public static function input(array $data): array
     {
         $result = [];
-        foreach (['name', 'channel', 'scheduled_at', 'q', 'due_date', 'status', 'snb', 'email', 'phone', 'client_name', 'manual_emails', 'whatsapp_header_image_url', 'whatsapp_header_media_id'] as $key) {
+        foreach (['name', 'channel', 'scheduled_at', 'q', 'due_date', 'status', 'snb', 'email', 'phone', 'client_name', 'manual_emails', 'whatsapp_header_image_url', 'whatsapp_header_media_id', 'whatsapp_text', 'whatsapp_edit_id'] as $key) {
             $result[$key] = is_scalar($data[$key] ?? null) ? trim((string) $data[$key]) : '';
         }
         if (!in_array($result['channel'], ['email', 'whatsapp', 'both'], true)) $result['channel'] = 'email';
@@ -18,6 +18,9 @@ final class ComposeService
         if (count($result['ids']) > 20000 || count($result['plans']) > 100) throw new InvalidArgumentException('La seleccion supera el limite permitido.');
         if(strlen($result['whatsapp_header_image_url'])>2048) throw new InvalidArgumentException('La URL de la imagen supera 2.048 caracteres.');
         if($result['whatsapp_header_media_id']!=='' && !preg_match('/^[a-f0-9]{64}$/D',$result['whatsapp_header_media_id'])) throw new InvalidArgumentException('Identificador de imagen inválido.');
+        $result['whatsapp_text_mode']=($data['whatsapp_text_mode']??'variables')==='full'?'full':'variables';
+        $result['whatsapp_text']=str_replace(["\r\n","\r"],"\n",$result['whatsapp_text']);
+        if(mb_strlen($result['whatsapp_text'])>1024) throw new InvalidArgumentException('El cuerpo de WhatsApp admite hasta 1.024 caracteres.');
         $result['whatsapp_body_values']=WhatsAppBusinessService::bodyValues($data['whatsapp_body_values']??[]);
         $result['recipient_source']=$data['recipient_source']??'clients';
         if(!in_array($result['recipient_source'],['clients','prospects'],true)) throw new InvalidArgumentException('Origen de destinatarios inválido.');
@@ -124,10 +127,15 @@ final class ComposeService
         $wa = null; $config = []; $blockedPhones = [];
         if ($input['channel'] !== 'email') {
             $wa = WhatsAppRepository::findTemplate($input['whatsapp_template_id']);
+            if(($input['whatsapp_text_mode']??'variables')==='full') {
+                if($kind!=='campaign') throw new RuntimeException('La edición completa está disponible para campañas.');
+                $wa=WhatsAppTemplateEdit::approved($input['whatsapp_template_id'],$input['whatsapp_edit_id'],$input['whatsapp_text']);
+            }
             $category = $kind === 'invoice' ? 'UTILITY' : 'MARKETING';
             if (!$wa || !WhatsAppRepository::isTemplateReady($wa) || $wa['category'] !== $category) throw new RuntimeException('Selecciona una plantilla WhatsApp aprobada y configurada.');
             $config = Settings::whatsapp();
             WhatsAppBusinessService::assertConfigured($config);
+            WhatsAppTemplateEdit::assertSendable($config,$wa);
             if ($kind === 'campaign') $blockedPhones = WhatsAppRepository::optedOutPhones((int) BranchRepository::currentId());
         }
         $rows = self::recipients($kind, $input, $template ?? []);
@@ -151,7 +159,7 @@ final class ComposeService
                 $wa['header_media']=CampaignMedia::metadata($mediaId,$kind);
                 $wa['header_image_url']='';
             } else $wa['header_image_url']=WhatsAppBusinessService::hasImageHeader($wa)?($image!==''?$image:WhatsAppBusinessService::headerImageUrl($config,$wa)):'';
-            $values=WhatsAppBusinessService::bodyValues($input['whatsapp_body_values']??[]);
+            $values=($input['whatsapp_text_mode']??'variables')==='full'?[]:WhatsAppBusinessService::bodyValues($input['whatsapp_body_values']??[]);
             if($kind!=='campaign' && $values) throw new RuntimeException('Las variables de facturas se completan con sus datos originales.');
             $wa['body_parameter_values']=$values;
             $waPreview=WhatsAppBusinessService::templatePreview($config,$wa,$result['phone_rows'][0]);
@@ -176,6 +184,15 @@ final class ComposeService
 
     public static function confirm(string $kind, int $id, int $revision): array
     {
+        $draft=DraftRepository::find($id,$kind);
+        if($draft['state']==='sent') return $draft['payload']['result'];
+        $input=$draft['payload']['input'];
+        $template=$input['channel']!=='email'?WhatsAppRepository::findTemplate((int)$input['whatsapp_template_id']):null;
+        return WhatsAppTemplateEdit::withLock((string)($template['meta_template_id']??''),fn()=>self::confirmLocked($kind,$id,$revision));
+    }
+
+    private static function confirmLocked(string $kind, int $id, int $revision): array
+    {
         $pdo = Database::pdo();
         $pdo->beginTransaction();
         try {
@@ -186,6 +203,11 @@ final class ComposeService
             }
             $input = $draft['payload']['input']; $review = $draft['payload']['review'];
             AccessPolicy::send($kind, $input);
+            if($input['channel']!=='email') {
+                $wa=json_decode($review['wa_snapshot'],true,512,JSON_THROW_ON_ERROR);
+                if(($input['whatsapp_text_mode']??'variables')==='full') WhatsAppTemplateEdit::approved((int)$input['whatsapp_template_id'],$input['whatsapp_edit_id'],$input['whatsapp_text']);
+                WhatsAppTemplateEdit::assertSendable(Settings::whatsapp(),$wa+['template_id'=>(int)$input['whatsapp_template_id']]);
+            }
             if($kind==='campaign' && ($input['recipient_source']??'clients')==='prospects') ProspectRepository::assertReviewed($input,$review);
             $links = [];
             if ($input['channel'] !== 'whatsapp') {

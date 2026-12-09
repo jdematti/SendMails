@@ -21,6 +21,18 @@ try {
     // Authentication and branch validation are complete. Other tabs need not wait for this query.
     session_write_close();
     switch ($request['action'] ?? '') {
+        case 'meta_submit':
+            if($kind!=='campaign' || $input['channel']==='email' || $input['whatsapp_text_mode']!=='full') throw new RuntimeException('Elegí el modo de texto completo de WhatsApp.');
+            $result=['meta_edit'=>WhatsAppTemplateEdit::submit($input['whatsapp_template_id'],$input['whatsapp_text'],$input['whatsapp_header_media_id'])];
+            break;
+        case 'meta_discard':
+            if($kind!=='campaign') throw new RuntimeException('Disponible solo para campañas.');
+            $result=['meta_edit'=>WhatsAppTemplateEdit::discard($input['whatsapp_edit_id'])];
+            break;
+        case 'meta_check':
+            if($kind!=='campaign') throw new RuntimeException('Disponible solo para campañas.');
+            $result=['meta_edit'=>WhatsAppTemplateEdit::check($input['whatsapp_edit_id']?:WhatsAppTemplateEdit::latest($input['whatsapp_template_id']))];
+            break;
         case 'search': $result = ComposeService::search($kind, $input, max(1, (int) ($request['page'] ?? 1))); break;
         case 'select_all': $result = ['ids' => ComposeService::search($kind, $input, 1, true)]; break;
         case 'load':

@@ -11,17 +11,22 @@ $pageSubtitle = 'Seleccioná destinatarios, revisá el mensaje y confirmá el en
 $templates = $isInvoice ? InvoiceRepository::templates(true) : TemplateRepository::all(true);
 $templates = array_values(array_filter($templates, static fn(array $t): bool => !empty($t['is_active'])));
 $waTemplates = WhatsAppRepository::readyTemplates($composeKind);
+if(!$isInvoice) {
+    $seen=array_column($waTemplates,'id');
+    foreach(WhatsAppRepository::templates('campaign') as $t) if(!empty($t['is_active']) && !in_array($t['id'],$seen,true)) $waTemplates[]=$t;
+}
 // Plans arrive with client search results; prospective campaigns need no source DB.
 $plans = [];
 $dueDates = $isInvoice ? InvoiceRepository::recentDueDates(12) : [];
 $drafts = DraftRepository::all($composeKind);
 $waImageTemplates=[];
-$waBodyParameters=[];
+$waBodyParameters=[]; $waTexts=[];
 foreach($waTemplates as $t) {
     $waImageTemplates[$t['id']]=WhatsAppBusinessService::hasImageHeader($t);
+    foreach(json_decode($t['components_json'],true)??[] as $c) if(($c['type']??'')==='BODY') $waTexts[$t['id']]=$c['text']??'';
     $waBodyParameters[$t['id']]=WhatsAppRepository::bodyParameters($t);
 }
-$initial = ['waBodyParameters'=>$waBodyParameters, 'waImageTemplates'=>$waImageTemplates, 'defaultWaImage'=>(string)(Settings::whatsapp()['template_header_image_url']??''), 'source'=>$recipientSource, 'explicitSource'=>isset($_GET['source']), 'query'=>query_string('q'), 'tag'=>query_string('tag'), 'explicitFilters'=>isset($_GET['q']) || isset($_GET['tag']), 'kind' => $composeKind, 'csrf' => csrf_token(), 'branch' => BranchRepository::currentId(),
+$initial = ['waTexts'=>$waTexts, 'waBodyParameters'=>$waBodyParameters, 'waImageTemplates'=>$waImageTemplates, 'defaultWaImage'=>(string)(Settings::whatsapp()['template_header_image_url']??''), 'source'=>$recipientSource, 'explicitSource'=>isset($_GET['source']), 'query'=>query_string('q'), 'tag'=>query_string('tag'), 'explicitFilters'=>isset($_GET['q']) || isset($_GET['tag']), 'kind' => $composeKind, 'csrf' => csrf_token(), 'branch' => BranchRepository::currentId(),
     'permissions'=>array_filter(Access::effective(Auth::currentUser())), 'user' => (int) Auth::currentUser()['id'], 'draft' => (int) query_string('draft', '0'),
     'template' => (int) query_string('template_id', (string) ($templates[0]['id'] ?? 0)), 'now' => date('Y-m-d\TH:i')];
 require __DIR__ . '/app/layout/header.php';
@@ -103,6 +108,21 @@ require __DIR__ . '/app/layout/header.php';
                     <details><summary>O usar una URL pública</summary><label for="whatsapp_header_image_url">URL de imagen (opcional)</label><input id="whatsapp_header_image_url" name="whatsapp_header_image_url" type="url" maxlength="2048" placeholder="https://tusitio.com/imagenes/promocion.jpg"><span class="hint">La URL debe abrir un JPG/PNG por HTTPS. Mantené el archivo accesible y sin reemplazarlo durante el envío.</span></details>
                     <span class="hint" id="waImageFallback"></span>
                 </div>
+                <?php if(!$isInvoice): ?>
+                <div class="field full" data-wa-field>
+                    <label for="whatsapp_text_mode">Cómo preparar el texto</label>
+                    <select id="whatsapp_text_mode" name="whatsapp_text_mode"><option value="variables">Usar plantilla y completar variables</option><option value="full">Editar texto completo y solicitar aprobación en Meta</option></select>
+                    <div id="waFullText" hidden>
+                        <label for="whatsapp_text">Cuerpo completo del mensaje</label>
+                        <textarea id="whatsapp_text" name="whatsapp_text" rows="12" maxlength="1024" placeholder="Escribí el mensaje final con sus párrafos y saltos de línea."></textarea>
+                        <input id="whatsapp_edit_id" name="whatsapp_edit_id" type="hidden">
+                        <p class="hint">Hasta 1.024 caracteres, sin variables. Se conserva el encabezado, el pie y los botones. Modifica la misma plantilla en Meta para todas las sucursales que la utilicen. No se permite mientras tenga campañas pendientes. Para encabezado de imagen, subí un archivo local como muestra.</p>
+                        <div class="actions"><button type="button" id="waSubmitText"<?= Auth::can('templates.whatsapp.publish')?'':' disabled' ?>>Solicitar aprobación en Meta</button><button type="button" id="waCheckText" class="btn secondary">Consultar aprobación</button><?php if(Auth::can('templates.whatsapp.publish')): ?><button type="button" id="waDiscardText" class="btn secondary">Descartar solicitud local</button><?php endif; ?></div>
+                        <?php if(!Auth::can('templates.whatsapp.publish')): ?><p class="hint">Necesitás el permiso «Modificar texto en Meta» para solicitar cambios.</p><?php endif; ?>
+                        <p id="waApprovalStatus" role="status" aria-live="polite">Guardá el borrador para continuar después. Solo podrás confirmar cuando Meta apruebe este texto.</p>
+                    </div>
+                </div>
+                <?php endif; ?>
                 <?php if(!$isInvoice): ?><div class="field full" data-wa-field id="waParametersPanel"><strong>Texto para esta campaña</strong><p class="hint">Personalizá las variables de la plantilla. El texto fijo y los saltos de línea se definen en Meta. Dejá un valor vacío para usar el dato automático del destinatario, si está configurado.</p><div id="waParameters" class="form-grid"></div><p id="waParametersHelp" class="hint"></p></div><?php endif; ?>
                 <div class="field"><label for="scheduled_at">Fecha y hora de inicio</label><input id="scheduled_at" name="scheduled_at" type="datetime-local" value="<?= e($initial['now']) ?>"><span class="hint">Si la fecha ya pasó, empezará en la próxima ejecución automática.</span></div>
             </div>

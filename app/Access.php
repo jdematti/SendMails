@@ -16,7 +16,7 @@ final class Access
             'invoice'=>['Facturas', ['view'=>'Consultar','prepare'=>'Preparar borradores','export'=>'Exportar']],
             'templates.campaign'=>['Plantillas de campañas', ['view'=>'Consultar','draft'=>'Editar borradores','publish'=>'Publicar','test'=>'Enviar pruebas']],
             'templates.invoice'=>['Plantillas de facturas', ['view'=>'Consultar','draft'=>'Editar borradores','publish'=>'Publicar','test'=>'Enviar pruebas']],
-            'templates.whatsapp'=>['Plantillas WhatsApp', ['view'=>'Consultar','edit'=>'Editar variables','sync'=>'Sincronizar']],
+            'templates.whatsapp'=>['Plantillas WhatsApp', ['view'=>'Consultar','edit'=>'Editar variables','sync'=>'Sincronizar','publish'=>'Modificar texto en Meta']],
             'inbox'=>['Bandeja WhatsApp', ['view'=>'Consultar','reply'=>'Responder','take'=>'Tomar conversación','assign'=>'Asignar','close'=>'Cerrar','manage'=>'Gestionar conversaciones de otros']],
             'history'=>['Seguimiento e historial', ['view'=>'Consultar','preview'=>'Previsualizar purga','purge'=>'Ejecutar purga']],
             'worker'=>['Servicio de envíos', ['view'=>'Consultar estado','start'=>'Iniciar','stop'=>'Detener']],
@@ -62,7 +62,7 @@ final class Access
             $pdo->exec("INSERT dbo.SendMail_Roles(name) VALUES (N'Usuario');");
             $id=(int)$pdo->query("SELECT id FROM dbo.SendMail_Roles WHERE name=N'Usuario'")->fetchColumn();
             foreach (self::catalog() as $code=>$unused) {
-                if (str_starts_with($code,'admin.') || str_starts_with($code,'prospects.') || in_array($code,['history.preview','history.purge','inbox.manage'],true)) continue;
+                if (str_starts_with($code,'admin.') || str_starts_with($code,'prospects.') || in_array($code,['history.preview','history.purge','inbox.manage','templates.whatsapp.publish'],true)) continue;
                 $s=$pdo->prepare('INSERT dbo.SendMail_RolePermissions(role_id,permission) VALUES (?,?)'); $s->execute([$id,$code]);
             }
             $s=$pdo->prepare("UPDATE dbo.SendMail_Users SET role_id=? WHERE role='Usuario'"); $s->execute([$id]);

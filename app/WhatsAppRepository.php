@@ -326,7 +326,7 @@ final class WhatsAppRepository
     public static function pending(string $sourceType = '', int $limit = 10, bool $metadataOnly = false): array
     {
         Schema::ensure();
-        $columns = $metadataOnly ? 'q.id, q.scheduled_at, q.branch_id' : 'q.*, b.source_type, b.name AS batch_name, b.message_snapshot';
+        $columns = $metadataOnly ? 'q.id, q.scheduled_at, q.branch_id' : 'q.*, t.meta_template_id, b.source_type, b.name AS batch_name, b.message_snapshot';
         $limit = max(1, min($limit, 1000));
         $where = ["q.status = 'pending'", 'q.scheduled_at <= SYSDATETIME()', "b.status IN ('queued', 'processing')"];
         $params = [];
