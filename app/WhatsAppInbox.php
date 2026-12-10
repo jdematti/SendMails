@@ -149,6 +149,11 @@ final class WhatsAppInbox
                 $item['attachment_type'] = $type;
                 $item['attachment_name'] = $message[$type]['filename'] ?? ($type === 'image' ? 'Imagen recibida' : 'Archivo recibido');
                 $item['body'] = $message[$type]['caption'] ?? '';
+                if (!empty($message[$type]['id'])) {
+                    $item['attachment_url'] = 'whatsapp_inbox_api.php?' . http_build_query([
+                        'action' => 'media', 'branch' => $branch, 'phone' => $phone, 'event' => $item['id'],
+                    ]);
+                }
             }
             unset($item['payload_json']);
         }
@@ -158,6 +163,23 @@ final class WhatsAppInbox
             WHERE r.branch_id=? AND r.phone=? ORDER BY r.id DESC", [$branch, $phone])->fetchAll();
         return ['state' => $state, 'incoming' => $incoming, 'outgoing' => $outgoing,
             'more' => $limit < 1000 && (count($incoming) === $limit || count($outgoing) === $limit)];
+    }
+
+    public function media(int $branch, string $phone, string $event): array
+    {
+        $this->assertAccess($branch, $phone);
+        if (!preg_match('/\A[0-9]{1,19}\z/', $event)) {
+            throw new DomainException('Adjunto no disponible.');
+        }
+        $json = self::query('SELECT payload_json FROM dbo.SendMail_WhatsAppIncoming WHERE branch_id=? AND phone=? AND id=?',
+            [$branch, $phone, $event])->fetchColumn();
+        $message = json_decode((string) $json, true);
+        $type = $message['type'] ?? '';
+        if (!in_array($type, ['image', 'document'], true) || empty($message[$type]['id'])) {
+            throw new DomainException('Adjunto no disponible.');
+        }
+        return WhatsAppBusinessService::downloadInboxMedia(Settings::whatsapp($branch), (string) $message[$type]['id'])
+            + ['name' => (string) ($message[$type]['filename'] ?? 'imagen'), 'type' => $type];
     }
 
     public function act(string $action, int $branch, string $phone, int $value, string $body, ?array $upload = null): void

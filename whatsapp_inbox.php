@@ -65,5 +65,5 @@ require __DIR__ . '/app/layout/header.php';
     </section>
 </section>
 <script type="application/json" id="wa-account-phones"><?= json_encode($branchPhones, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
-<script src="assets/js/whatsapp-inbox.js" defer></script>
+<script src="assets/js/whatsapp-inbox.js?v=<?= (int) filemtime(__DIR__ . '/assets/js/whatsapp-inbox.js') ?>" defer></script>
 <?php require __DIR__ . '/app/layout/footer.php'; ?>

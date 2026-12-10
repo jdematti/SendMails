@@ -314,6 +314,39 @@ final class WhatsAppBusinessService
         return self::sendInboxMessage($config, $phone, $file['type'], $payload);
     }
 
+    public static function downloadInboxMedia(array $config, string $id): array
+    {
+        self::assertConfigured($config);
+        if (!preg_match('/\A[0-9]+\z/', $id)) throw new DomainException('Identificador de adjunto invalido.');
+        $media = self::request($config, 'GET', '/' . $id, null, ['phone_number_id' => $config['phone_number_id']]);
+        $url = (string) ($media['url'] ?? '');
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if (parse_url($url, PHP_URL_SCHEME) !== 'https' || !($host === 'fbsbx.com' || str_ends_with($host, '.fbsbx.com'))
+            || parse_url($url, PHP_URL_USER) !== null || parse_url($url, PHP_URL_PASS) !== null
+            || (parse_url($url, PHP_URL_PORT) ?? 443) !== 443) {
+            throw new DomainException('Meta no devolvio una URL de adjunto valida.');
+        }
+        $bytes = '';
+        $handle = curl_init($url);
+        curl_setopt_array($handle, [
+            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $config['access_token']],
+            CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS_STR => 'https',
+            CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 45,
+            CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$bytes): int {
+                if (strlen($bytes) + strlen($chunk) > 100 * 1024 * 1024) return 0;
+                $bytes .= $chunk;
+                return strlen($chunk);
+            },
+        ]);
+        $ok = curl_exec($handle);
+        $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+        unset($handle);
+        if ($ok === false || $status !== 200 || $bytes === '') {
+            throw new DomainException('No se pudo descargar el adjunto desde Meta. Puede haber vencido o no estar disponible.');
+        }
+        return ['bytes' => $bytes, 'mime' => (new finfo(FILEINFO_MIME_TYPE))->buffer($bytes) ?: 'application/octet-stream'];
+    }
+
     private static function sendInboxMessage(array $config, string $phone, string $type, array $payload): string
     {
         self::assertConfigured($config);

@@ -195,6 +195,24 @@
                 const bubble = element('li', undefined, item.incoming ? 'wa-incoming' : 'wa-outgoing');
                 if (item.attachment_name) {
                     bubble.append(element('div', (item.attachment_type === 'image' ? 'Imagen · ' : 'Documento · ') + item.attachment_name, 'wa-message-file'));
+                    if (item.attachment_url) {
+                        const link = element('a', 'Abrir adjunto', 'wa-media-link');
+                        link.href = item.attachment_url;
+                        link.target = '_blank';
+                        link.rel = 'noopener';
+                        if (item.attachment_type === 'image') {
+                            const image = element('img', undefined, 'wa-message-image');
+                            image.alt = item.attachment_name;
+                            image.loading = 'lazy';
+                            image.src = item.attachment_url;
+                            image.addEventListener('error', () => {
+                                image.remove();
+                                link.textContent = 'No se pudo cargar la imagen. Abrir para ver el motivo.';
+                            });
+                            link.replaceChildren(image);
+                        }
+                        bubble.append(link);
+                    }
                 }
                 if (item.body) bubble.append(element('div', item.body, 'wa-body'));
                 bubble.append(element('small', (item.incoming ? 'Cliente' : item.author || 'Operador') + ' · ' + item.created_at.slice(0, 16)));

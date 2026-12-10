@@ -8,6 +8,11 @@ if (PHP_SAPI !== 'cli') {
 
 final class WhatsAppBusinessService
 {
+    public static function downloadInboxMedia(array $config, string $id): array
+    {
+        if ($id !== '123456789') throw new RuntimeException('Medio inesperado.');
+        return ['bytes' => 'fixture-image', 'mime' => 'image/png'];
+    }
     public static function sendInboxReply(array $config, string $phone, string $body): string
     {
         if ($phone !== '5491100000010' || $body !== 'Respuesta de prueba') {
@@ -103,4 +108,13 @@ check((int)$first->conversations($phone,$branch)[0]['unread']===1 && (int)$secon
 $state = $second->thread($branch, $phone, 50)['state'];
 check((int) $state['is_closed'] === 0 && $state['owner_id'] === null,
     'Un nuevo mensaje no reabrio el chat para su asignacion.');
-echo "WHATSAPP INBOX OK: sucursales, lectura compartida, aislamiento, migración, toma, reasignacion, respuesta, cierre y reapertura.\n";
+$imagePayload = json_encode(['from' => $phone, 'type' => 'image', 'image' => ['id' => '123456789', 'caption' => 'Comprobante']], JSON_THROW_ON_ERROR);
+WhatsAppRepository::insertEvent($branch, 'wamid.inbox.image', 'received', new DateTimeImmutable(), $imagePayload);
+$image = $first->thread($branch, $phone, 50)['incoming'][0];
+check($image['body'] === 'Comprobante' && str_contains($image['attachment_url'], 'action=media'), 'Falta el acceso al adjunto recibido.');
+check($first->media($branch, $phone, $image['id'])['bytes'] === 'fixture-image', 'No se recupera el adjunto del evento.');
+denied(fn() => $first->media($otherBranch, $phone, $image['id']));
+denied(fn() => $second->media($otherBranch, $phone, $image['id']));
+denied(fn() => $first->media($branch, $phone, (string) $event));
+denied(fn() => $first->media($branch, $phone, '../123'));
+echo "WHATSAPP INBOX OK: sucursales, lectura compartida, aislamiento, migración, toma, reasignacion, respuesta, cierre, reapertura y adjuntos.\n";
