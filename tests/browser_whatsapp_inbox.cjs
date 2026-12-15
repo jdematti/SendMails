@@ -34,6 +34,7 @@ function pdfBytes() {
             if (url.origin!==new URL(base).origin) return route.abort();
             if (url.pathname==='/whatsapp_inbox.php') return route.fulfill({contentType:'text/html; charset=UTF-8',body:execFileSync('php',[path.join(__dirname,'inbox_render.php')],{encoding:'utf8'})});
             if (url.pathname.startsWith('/assets/')) return route.fulfill({contentType:(/\.(js|mjs)$/.test(url.pathname)?'text/javascript':url.pathname.endsWith('.css')?'text/css':'application/octet-stream'),body:fs.readFileSync(path.join(root,url.pathname.slice(1)))});
+            if (url.pathname==='/worker_control.php') return route.fulfill({json:{ok:true,service:{healthy:true,label:'Activo',enabled:true,state:'active',revision:1,message:'Proceso automático activo.',detail:'',last_activity:'2026-12-15 12:00'}}});
             if (url.pathname==='/whatsapp_inbox_api.php') {
                 const action=url.searchParams.get('action');
                 if (action==='media') {

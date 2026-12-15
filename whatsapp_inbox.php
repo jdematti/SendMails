@@ -18,7 +18,8 @@ require __DIR__ . '/app/layout/header.php';
 <section class="wa-inbox" id="wa-inbox" data-user="<?= (int) $user['id'] ?>"
     data-admin="<?= Auth::can('inbox.manage') ? '1' : '0' ?>" data-csrf="<?= e(csrf_token()) ?>">
     <aside class="card wa-list-panel" aria-label="Conversaciones">
-        <h2>Conversaciones</h2>
+        <div class="wa-list-heading"><h2>Chats</h2><span id="wa-chat-total" class="wa-chat-total" aria-label="Conversaciones disponibles"></span></div>
+        <div class="wa-list-filters">
         <?php if (count($branches) > 1): ?>
         <label for="wa-branch">Sucursal</label>
         <select id="wa-branch">
@@ -30,9 +31,11 @@ require __DIR__ . '/app/layout/header.php';
         <?php else: ?>
             <input type="hidden" id="wa-branch" value="<?= (int)($branches[0]['id'] ?? 0) ?>">
         <?php endif; ?>
-        <label for="wa-search">Buscar por tel&eacute;fono</label>
-        <input id="wa-search" type="search" inputmode="tel">
-        <div id="wa-list" class="wa-list"></div>
+        <label for="wa-search" class="wa-sr-only">Buscar por tel&eacute;fono</label>
+        <div class="wa-search-field"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 5 5"></path></svg><input id="wa-search" type="search" inputmode="tel" placeholder="Buscar por teléfono"></div>
+        <div class="wa-chat-filters" aria-label="Filtrar conversaciones"><button id="wa-filter-all" type="button" aria-pressed="true">Todos</button><button id="wa-filter-unread" type="button" aria-pressed="false">No leídos</button></div>
+        </div>
+        <div id="wa-list" class="wa-list" aria-label="Lista de conversaciones"></div>
     </aside>
     <section class="card wa-thread-panel" aria-label="Conversaci&oacute;n">
         <header class="wa-thread-header">
@@ -43,10 +46,10 @@ require __DIR__ . '/app/layout/header.php';
                 <p id="wa-contact-details" hidden></p>
                 <p id="wa-state"></p>
             </div>
-            <div id="wa-actions" class="wa-actions" hidden></div>
+            <details id="wa-tools" class="wa-thread-tools" hidden><summary aria-label="Gestionar conversación" title="Gestionar conversación">•••</summary><div id="wa-actions" class="wa-actions" hidden></div></details>
         </header>
         <p id="wa-error" role="alert" hidden></p>
-        <p id="wa-empty" class="wa-empty">Eleg&iacute; un chat para ver sus mensajes.</p>
+        <div id="wa-empty" class="wa-empty"><svg viewBox="0 0 80 80" width="90" height="90" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 60 9 72l18-5a29 29 0 1 0-12-7Z"></path><path d="M26 28c2 12 11 21 25 25l5-8-9-5-4 4c-5-2-9-6-11-11l4-4-5-8-5 7Z"></path></svg><h3>WhatsApp de SendMails</h3><p>Seleccioná una conversación para ver mensajes y adjuntos.</p><small>Atención compartida con responsables por conversación.</small></div>
         <button id="wa-older" class="btn small secondary" type="button" hidden>Ver mensajes anteriores</button>
         <ol id="wa-messages" class="wa-messages" aria-label="Mensajes" tabindex="0" hidden></ol>
         <form id="wa-reply" hidden>
@@ -56,10 +59,10 @@ require __DIR__ . '/app/layout/header.php';
                 <button id="wa-remove-file" class="btn small secondary" type="button">Quitar adjunto</button>
             </div>
             <div class="wa-composer">
-                <button id="wa-attach" class="btn small secondary" type="button" title="JPG o PNG hasta 5 MB; documentos hasta 10 MB. L&iacute;mite PHP por archivo: <?= e((string) ini_get('upload_max_filesize')) ?>">Adjuntar</button>
+                <button id="wa-attach" class="btn small secondary" type="button" aria-label="Adjuntar archivo" title="JPG o PNG hasta 5 MB; documentos hasta 10 MB. L&iacute;mite PHP por archivo: <?= e((string) ini_get('upload_max_filesize')) ?>"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 17 8-8a3 3 0 0 0-4-4L4 14a5 5 0 0 0 7 7l9-9"></path></svg></button>
                 <input id="wa-file" type="file" accept=".jpg,.jpeg,.png,.pdf,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx" hidden>
-                <textarea id="wa-body" aria-label="Respuesta" placeholder="Escrib&iacute; un mensaje" maxlength="4096" rows="2"></textarea>
-                <button class="btn" type="submit">Enviar</button>
+                <textarea id="wa-body" aria-label="Respuesta" placeholder="Escribí un mensaje" maxlength="4096" rows="1"></textarea>
+                <button class="btn wa-send" type="submit" aria-label="Enviar mensaje" title="Enviar mensaje"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="m3 3 19 9L3 21v-7l12-2-12-2Z"></path></svg></button>
             </div>
         </form>
     </section>

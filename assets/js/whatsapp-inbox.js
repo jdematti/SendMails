@@ -11,6 +11,7 @@
         const numbers = [...new Set(phones.filter(Boolean))];
         const title = 'Bandeja de WhatsApp' + (numbers.length ? ' · ' + numbers.join(' · ') : '');
         document.querySelector('.topbar h1').textContent = title;
+        document.querySelector('.topbar h1').title = title;
         document.title = title + ' | SendMails';
     }
     const older = byId('older');
@@ -18,6 +19,19 @@
     const fileImage = byId('file-image');
     let attachment = null, previewUrl = '', listState = '';
     let active = null, busy = false, refreshId = 0, listId = 0, marked = '0', rendered = '', controls = '', limit = 50;
+    let onlyUnread = false;
+    function filterChats(unread) {
+        onlyUnread = unread;
+        byId('filter-all').setAttribute('aria-pressed', String(!unread));
+        byId('filter-unread').setAttribute('aria-pressed', String(unread));
+        loadList().catch(e => showError(e.message));
+    }
+    byId('filter-all').addEventListener('click', () => filterChats(false));
+    byId('filter-unread').addEventListener('click', () => filterChats(true));
+    document.addEventListener('click', event => {
+        if (!byId('tools').contains(event.target)) byId('tools').open = false;
+    });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') byId('tools').open = false; });
     const mediaDialog = byId('media-dialog');
     let mediaRequest = null, mediaUrl = '';
     const pdfBase = new URL('assets/vendor/pdfjs/6.5.438/', location.href).href;
@@ -210,24 +224,40 @@
         if (id !== listId) return;
         const selected = rows.find(row => active?.phone === row.phone && active?.branch == row.branch_id);
         if (selected) showContact(selected);
-        const nextList = JSON.stringify([rows, active]);
+        const shown = onlyUnread ? rows.filter(row => Number(row.unread) > 0) : rows;
+        byId('chat-total').textContent = shown.length + (shown.length === 1 ? ' conversación' : ' conversaciones');
+        const nextList = JSON.stringify([shown, active]);
         if (nextList === listState) return;
         listState = nextList;
         list.replaceChildren();
-        for (const row of rows) {
+        for (const row of shown) {
             const chat = element('button', undefined, 'wa-chat');
             chat.type = 'button';
             chat.setAttribute('aria-pressed', String(active?.phone === row.phone && active?.branch == row.branch_id));
             const label = contactName(row);
+            chat.title = label + ' · +' + row.phone + ' · ' + row.branch_name;
+            chat.classList.toggle('has-unread', Number(row.unread) > 0);
             const details = element('span', undefined, 'wa-chat-details');
-            details.append(element('strong', label), element('small',
-                (row.clients?.length ? '+' + row.phone + ' · ' : '') + row.branch_name));
+            const branchPrefix = String(branch.value) === '0' && Object.keys(accountPhones).length > 1 ? row.branch_name + ' · ' : '';
+            const fallback = (row.clients?.length ? '+' + row.phone + ' · ' : '') + row.branch_name;
+            const previewText = row.preview ? branchPrefix + row.preview : fallback;
+            const preview = element('small', previewText);
+            preview.title = row.preview ? 'Último mensaje recibido: ' + row.preview : row.branch_name;
+            details.append(element('strong', label), preview);
             chat.append(element('span', initials(label), 'wa-avatar'), details);
+            const meta = element('span', undefined, 'wa-chat-meta');
+            if (row.latest_at) {
+                const day = dayLabel(row.latest_at);
+                const time = element('span', day === 'Hoy' ? row.latest_at.slice(11,16) : (day === 'Ayer' ? day : row.latest_at.slice(8,10) + '/' + row.latest_at.slice(5,7)), 'wa-chat-time');
+                time.title = row.latest_at;
+                meta.append(time);
+            }
             if (Number(row.unread)) {
                 const count = element('span', Number(row.unread) > 99 ? '99+' : String(row.unread), 'wa-count');
                 count.setAttribute('aria-label', row.unread + ' mensajes sin leer');
-                chat.append(count);
+                meta.append(count);
             }
+            chat.append(meta);
             chat.addEventListener('click', () => {
                 root.classList.add('wa-chat-open');
                 if (active?.phone === row.phone && active?.branch == row.branch_id) return;
@@ -239,7 +269,10 @@
                 older.hidden = true;
                 rendered = '';
                 controls = '';
+                byId('tools').open = false;
+                byId('tools').hidden = true;
                 body.value = '';
+                body.style.height = '';
                 setAttachment(null);
                 form.hidden = true;
                 actions.replaceChildren();
@@ -253,7 +286,7 @@
             });
             list.append(chat);
         }
-        if (!rows.length) list.append(element('p', 'No hay conversaciones para mostrar.'));
+        if (!shown.length) list.append(element('p', onlyUnread ? 'No hay conversaciones sin leer.' : 'No hay conversaciones para mostrar.'));
     }
 
     function contactName(row) {
@@ -337,6 +370,7 @@
                     actionButton('Reasignar', 'assign', () => ({value: select.value}));
                 }
             }
+            byId('tools').hidden = Boolean(closed) || actions.children.length === 0;
         }
         const items = [...thread.incoming.map(item => ({...item, incoming: true})), ...thread.outgoing]
             .sort((a, b) => a.created_at.localeCompare(b.created_at) || Number(a.incoming || false) - Number(b.incoming || false) || Number(a.id) - Number(b.id));
@@ -418,6 +452,7 @@
             await request(action, chat, data);
             if (action === 'reply') {
                 body.value = '';
+                body.style.height = '';
                 setAttachment(null);
             }
         } catch (e) {
@@ -453,6 +488,10 @@
         }
     });
     body.title = 'Enter para enviar; Shift + Enter para una nueva línea.';
+    body.addEventListener('input', () => {
+        body.style.height = 'auto';
+        body.style.height = Math.min(body.scrollHeight,144) + 'px';
+    });
     byId('attach').addEventListener('click', () => fileInput.click());
     byId('remove-file').addEventListener('click', () => setAttachment(null));
     fileInput.addEventListener('change', () => {

@@ -1,0 +1,11 @@
+.page-heading { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.page-title { min-width: 0; }
+.main .sidebar-toggle { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; width: auto; flex: 0 0 auto; min-height: 36px; padding: .4rem .5rem; background: transparent; color: #475569; border: 1px solid #cbd5e1; border-radius: 6px; font-size: .75rem; font-weight: 500; box-shadow: none; }
+.sidebar-toggle svg { flex: 0 0 auto; }
+.main .sidebar-toggle:hover { background: #e2e8f0; color: #172b33; border-color: #94a3b8; }
+.sidebar-hidden .app-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.sidebar-hidden .app-shell > .sidebar { display: none; }
+@media (max-width: 1100px) {
+    .sidebar-toggle span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .main .sidebar-toggle { width: 36px; }
+}

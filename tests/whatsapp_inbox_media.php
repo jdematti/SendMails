@@ -14,4 +14,8 @@ foreach (['text/html','image/svg+xml','text/plain','application/msword'] as $mim
 }
 $image = ['type'=>'image','mime'=>'image/png','bytes'=>"\x89PNG",'name'=>'imagen.png'];
 mediaCheck(WhatsAppInbox::mediaPresentation($image,false)['mime']==='image/png','Se perdió la vista previa de imágenes.');
+mediaCheck(WhatsAppInbox::messagePreview(json_encode(['type'=>'text','text'=>['body'=>"Hola\n envío comprobante"]]))==='Hola envío comprobante','El resumen no normalizó los saltos de línea.');
+mediaCheck(WhatsAppInbox::messagePreview(json_encode(['type'=>'document','document'=>['filename'=>'comprobante.pdf']]))==='Documento · comprobante.pdf','Falta el nombre del documento en la lista.');
+mediaCheck(WhatsAppInbox::messagePreview(json_encode(['type'=>'image','image'=>['caption'=>'Comprobante']]))==='Foto · Comprobante','Falta el resumen de la imagen.');
+mediaCheck(WhatsAppInbox::messagePreview('invalid')==='Mensaje recibido','Un payload inválido rompió la lista.');
 echo "INBOX MEDIA OK: PDF inline, descarga explícita, imágenes y rechazo de contenido activo/no PDF.\n";

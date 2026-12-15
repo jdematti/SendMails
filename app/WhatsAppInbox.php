@@ -83,6 +83,20 @@ final class WhatsAppInbox
             WHERE ' . $this->scope() . " AND i.phone LIKE ? AND (?=0 OR i.branch_id=?)
             GROUP BY i.branch_id,i.phone,b.name,c.owner_id,u.full_name,c.closed_at_event ORDER BY MAX(i.id) DESC",
             ['%' . $search . '%', $branchId, $branchId])->fetchAll();
+        // One indexed lookup for at most 100 event IDs, instead of a per-chat query.
+        $previews = [];
+        if ($rows) {
+            $ids = array_column($rows, 'latest');
+            foreach (self::query('SELECT id,payload_json,event_at,created_at FROM dbo.SendMail_WhatsAppEvents WHERE id IN (' . implode(',',array_fill(0,count($ids),'?')) . ')', $ids)->fetchAll() as $event) {
+                $previews[(string)$event['id']] = $event;
+            }
+        }
+        foreach ($rows as &$row) {
+            $event = $previews[(string)$row['latest']] ?? null;
+            $row['preview'] = $event ? self::messagePreview((string)$event['payload_json']) : '';
+            if ($event) $row['latest_at'] = $event['event_at'] ?? $event['created_at'];
+        }
+        unset($row);
         $phones = [];
         foreach ($rows as $row) {
             $phones[(int) $row['branch_id']][] = (string) $row['phone'];
@@ -105,6 +119,21 @@ final class WhatsAppInbox
         }
         unset($row);
         return $rows;
+    }
+
+    public static function messagePreview(string $json): string
+    {
+        $message = json_decode($json,true);
+        if (!is_array($message)) return 'Mensaje recibido';
+        $type = is_string($message['type'] ?? null) ? $message['type'] : '';
+        $label = match ($type) {
+            'image'=>'Foto', 'document'=>'Documento', 'audio'=>'Audio', 'video'=>'Video',
+            'sticker'=>'Sticker', 'location'=>'Ubicación', 'contacts'=>'Contacto', default=>'',
+        };
+        $text = $message['text']['body'] ?? $message['button']['text'] ?? $message['interactive']['button_reply']['title']
+            ?? $message['interactive']['list_reply']['title'] ?? $message[$type]['caption'] ?? $message[$type]['filename'] ?? '';
+        $text = is_scalar($text) ? trim(preg_replace('/\s+/u',' ',(string)$text) ?? '') : '';
+        return mb_substr(($label !== '' ? $label . ($text !== '' ? ' · ' : '') : '') . $text,0,140) ?: 'Mensaje recibido';
     }
 
     public function assertAccess(int $branch, string $phone): void

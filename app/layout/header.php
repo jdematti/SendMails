@@ -76,6 +76,8 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
     <link rel="stylesheet" href="assets/css/app.css">
     <link rel="stylesheet" href="assets/css/agility.css">
     <link rel="stylesheet" href="assets/css/usability.css">
+    <link rel="stylesheet" href="assets/css/navigation.css?v=<?= (int)filemtime(__DIR__.'/../../assets/css/navigation.css') ?>">
+    <script src="assets/js/sidebar.js?v=<?= (int)filemtime(__DIR__.'/../../assets/js/sidebar.js') ?>"></script>
     <link rel="stylesheet" href="assets/css/whatsapp-inbox.css?v=<?= (int) filemtime(__DIR__ . '/../../assets/css/whatsapp-inbox.css') ?>">
 <script type="application/json" id="accessPermissions"><?= json_encode($currentUser ? Access::effective($currentUser) : [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
     <script src="assets/js/access.js" defer></script>
@@ -83,7 +85,7 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
 <body<?= $isWhatsAppInbox ? ' class="wa-inbox-page"' : '' ?>>
 <a class="skip-link" href="#mainContent">Ir al contenido</a>
 <div class="app-shell">
-    <aside class="sidebar">
+    <aside class="sidebar" id="appSidebar">
         <div class="sidebar-head">
             <a class="brand" href="index.php" data-wait>
                 <span class="brand-mark"><img src="favicon.png" alt=""></span>
@@ -161,11 +163,17 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
     </aside>
     <main class="main" id="mainContent" tabindex="-1">
         <header class="topbar">
-            <div>
+            <div class="page-heading">
+                <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-controls="appSidebar" aria-expanded="true" title="Ocultar menú lateral">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16M13 9l3 3-3 3"></path></svg>
+                    <span>Ocultar menú</span>
+                </button>
+                <div class="page-title">
                 <h1><?= e($pageTitle ?? APP_NAME) ?></h1>
                 <?php if (!empty($pageSubtitle)): ?>
                     <p><?= e($pageSubtitle) ?></p>
                 <?php endif; ?>
+                </div>
             </div>
             <?php if ($currentUser): ?>
                 <div class="topbar-user">

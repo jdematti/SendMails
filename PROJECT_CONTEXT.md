@@ -1,5 +1,11 @@
 # SendMails: referencia técnica
 
+## Diseño de bandeja y navegación (2026-12-15)
+
+La lista WhatsApp dejó de usar tracks auto de grid: con las hojas globales de densidad las filas bajaban a 36px y su contenido se superponía. `.wa-list` es una columna flex desplazable y `.wa-chat` no se comprime (mínimo 76px); se neutraliza además el desplazamiento global de botones al hacer hover. El diseño adopta paneles/burbujas de estilo WhatsApp, filtros Todos/No leídos, hora, resumen del último mensaje entrante y acciones de gestión bajo `wa-tools`. Los resúmenes se obtienen en una consulta adicional por lista usando los IDs autorizados ya seleccionados; no se hacen N consultas por fila.
+
+`navigation.css`/`sidebar.js` agregan un toggle de sidebar en el header común, con preferencia local por navegador y ARIA. No cambian el modelo de permisos ni el menú móvil existente. El renderer de pruebas de bandeja usa los header/footer y los tres estilos globales reales; `browser_whatsapp_layout.cjs` reproduce 80 filas, seis tamaños, temas y colapso persistido. Conservar ese alcance al validar futuras modificaciones visuales. No hay nueva migración para este cambio.
+
 ## Creación de plantillas WhatsApp (2026-12-14)
 
 `WhatsAppTemplateCreate.php` y las rutas `whatsapp_template_create.php`/`whatsapp_template_create_api.php` agregan borradores con revisión optimista, creación explícita y seguimiento de Meta por sucursal. Esquema `20261214-1`. El permiso `templates.whatsapp.create` se asigna explícitamente; `publish` permite enviar a revisión el borrador guardado. `CampaignMedia` admite el ámbito privado `template`, separado de campañas/facturas. El worker consulta pendientes antes del control de envíos y el editor consulta como máximo una vez por minuto. Un timeout de creación se reconcilia por cuenta/nombre/idioma/contenido y nunca repite el POST. La aprobación importa la plantilla al catálogo con el mapeo elegido; no envía campañas. Ver README para alcance, despliegue y comandos de prueba. El 2026-12-15 pasó la integración con SQL real en LocalDB temporal y Meta simulado; no se publicaron plantillas reales ni se migró producción durante la validación.

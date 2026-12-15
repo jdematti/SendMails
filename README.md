@@ -1,5 +1,19 @@
 # SendMails
 
+## Bandeja de chats y menú ocultable (2026-12-15)
+
+La bandeja tiene una lista de conversaciones con filas no comprimibles, avatar, nombre, resumen del último mensaje recibido, hora y contador verde de no leídos. El resumen distingue texto, fotos, documentos y otros tipos de mensaje; se consulta con un único lookup de hasta 100 eventos, sin una consulta por conversación. Al ver varias sucursales, se incluye la sucursal en el resumen. Los filtros **Todos / No leídos** respetan la lista de conversaciones autorizadas. Se mantienen la búsqueda por teléfono y el selector de sucursal.
+
+El diseño incorpora paneles y burbujas en claro/oscuro, fondo de conversación, compositor compacto con adjuntar/enviar y crecimiento del cuadro de texto. La gestión se abre con **•••** en la cabecera: conserva Tomar, Cerrar y Reasignar con los permisos y estados existentes. Los PDF e imágenes siguen abriéndose dentro del visor. En móvil se alterna entre lista y conversación mediante **Volver a chats**.
+
+El botón **Ocultar menú / Mostrar menú** está en la cabecera de la aplicación y permite recuperar el espacio ocupado por el sidebar en cualquier pantalla. La preferencia se conserva en ese navegador mediante almacenamiento local y se aplica antes de pintar la página; también funciona con teclado y no altera permisos ni sucursal seleccionada. En pantallas angostas se muestra como ícono con etiqueta accesible. Es independiente del menú desplegable móvil.
+
+La regresión de superposición se reprodujo con 80 conversaciones y todas las hojas de estilo reales: los antiguos tracks de grid se comprimían al mínimo global de botón de 36px. La lista usa ahora una columna flex con filas de al menos 76px que no se encogen y desplazamiento interno. `tests/browser_whatsapp_layout.cjs` verifica los límites de cada fila y su contenido en 1920, 1366, 1024, 820, 390 y 320px, filtros, menú de gestión, tema claro/oscuro y sidebar persistido. `tests/inbox_render.php` carga el header/footer y estilos reales para evitar ocultar conflictos de CSS en las pruebas.
+
+Validación de este cambio: pasaron los tests de layout y visor en navegador, `-InboxOnly` con SQL real aislado y `-AccessBrowser` (59 verificaciones, 50 pantallas, 11 recorridos y permisos/colas). El renderer incluye también selector de sucursal, estado del proceso y cuenta como la cabecera de producción. No se enviaron mensajes externos.
+
+Despliegue: ejecutar `actualizar_produccion.cmd` desde el checkout de producción. Este cambio no agrega migraciones ni permisos. Los nuevos archivos `assets/css/navigation.css` y `assets/js/sidebar.js` se incluyen en el repositorio y se versionan por fecha de archivo en el header, igual que los estilos y el script de la bandeja.
+
 ## Bandeja WhatsApp: PDF e imágenes en modal (2026-12-15)
 
 Al pulsar un PDF recibido se abre un modal dentro de la bandeja con páginas anterior/siguiente, zoom, descarga y apertura en otra pestaña. Las imágenes también se amplían dentro del modal. El visor usa Mozilla PDF.js 6.5.438 incluido en `assets/vendor/pdfjs/`, con fuentes, mapas y decodificadores locales; no requiere CDN ni instalar paquetes en producción. Estos archivos deben desplegarse junto al resto del repositorio. Apache debe servir `.mjs` como JavaScript y `.wasm` como `application/wasm`, tipos estándar de XAMPP. La biblioteca se carga solo al abrir un PDF.

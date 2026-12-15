@@ -56,6 +56,7 @@ WhatsAppRepository::insertEvent($branch, 'wamid.inbox.incoming', 'received', new
 check($second->conversations($phone, $branch) === [], 'Un operador sin sucursal puede ver el chat.');
 denied(fn() => $second->thread($branch, $phone, 50));
 check(count($admin->conversations($phone, $branch)) === 1, 'El administrador no ve todas las sucursales.');
+check($admin->conversations($phone,$branch)[0]['preview']==='Consulta de prueba','La lista no incluye el último mensaje recibido.');
 
 BranchRepository::saveUserBranches($secondId, [$branch]);
 $thread = $first->thread($branch, $phone, 50);
@@ -125,5 +126,7 @@ $pdf = $first->thread($branch,$phone,50)['incoming'][0];
 check($pdf['attachment_mime']==='application/pdf' && $pdf['attachment_name']==='comprobante.pdf','No se identificó el PDF recibido.');
 check($pdf['created_at']===$sentAt->format('Y-m-d H:i:s'),'Un webhook demorado se muestra con la fecha de recepción en lugar de la fecha del mensaje.');
 check(WhatsAppInbox::mediaPresentation($first->media($branch,$phone,$pdf['id']),false)['pdf'],'No se recuperó el PDF para el visor.');
+$chat=$first->conversations($phone,$branch)[0];
+check($chat['preview']==='Documento · comprobante.pdf' && $chat['latest_at']===$sentAt->format('Y-m-d H:i:s'),'Resumen o fecha original incorrectos en la lista.');
 denied(fn()=>$first->media($otherBranch,$phone,$pdf['id']));
 echo "WHATSAPP INBOX OK: sucursales, lectura compartida, aislamiento, migración, toma, reasignacion, respuesta, cierre, reapertura y adjuntos.\n";
