@@ -119,6 +119,7 @@ final class WorkerRuntime
                     $_SESSION['branch_id'] = (int) $branch;
                     try {
                         WhatsAppTemplateEdit::pollWorker((int)$branch);
+                        WhatsAppTemplateCreate::pollWorker((int)$branch);
                         $control = WorkerControl::read((int) $branch);
                         $previous = self::$state['branches'][$branch] ?? [];
                         if ((int) ($previous['control_revision'] ?? -1) !== (int) $control['revision']) { $previous['error'] = ''; $previous['channel_errors'] = []; }

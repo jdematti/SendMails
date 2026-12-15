@@ -40,7 +40,7 @@ $remoteId='edit-'.bin2hex(random_bytes(6));
 $components=[['type'=>'HEADER','format'=>'IMAGE','example'=>['header_handle'=>['old-example']]],['type'=>'BODY','text'=>'Hola {{nombre}}, tenemos una promoción para vos.'],['type'=>'FOOTER','text'=>'Respondé BAJA para salir.'],['type'=>'BUTTONS','buttons'=>[['type'=>'QUICK_REPLY','text'=>'Consultar']]]];
 TemplateEditTransport::$remote=['id'=>$remoteId,'name'=>'edit_test','language'=>'es_AR','category'=>'MARKETING','status'=>'APPROVED','components'=>$components];
 $s=$pdo->prepare("INSERT dbo.SendMail_WhatsAppTemplates(branch_id,meta_template_id,name,language,category,status,components_json,body_variables_json,is_active) OUTPUT INSERTED.id VALUES(1,?,'edit_test','es_AR','MARKETING','APPROVED',?,'[\"razon_social\"]',1)"); $s->execute([$remoteId,json_encode($components)]); $template=(int)$s->fetchColumn();
-$otherConnection=new PDO('sqlsrv:Server=.\\SQLEXPRESS;Database='.getenv('SENDMAILS_TEST_DATABASE').';Encrypt=no;TrustServerCertificate=yes',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$otherConnection=new PDO('sqlsrv:Server='.(getenv('SENDMAILS_TEST_SERVER')?:'.\\SQLEXPRESS').';Database='.getenv('SENDMAILS_TEST_DATABASE').';Encrypt=no;TrustServerCertificate=yes',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 $lockResource='SendMails:MetaTemplate:'.hash('sha256',$remoteId);
 $lock=$otherConnection->prepare("DECLARE @r int; EXEC @r=sp_getapplock @Resource=?,@LockMode='Exclusive',@LockOwner='Session',@LockTimeout=0; SELECT @r");$lock->execute([$lockResource]);techeck((int)$lock->fetchColumn()>=0,'No tomó bloqueo de prueba.');
 try { tereject(fn()=>WhatsAppTemplateEdit::withLock($remoteId,fn()=>true),'está siendo utilizada'); }

@@ -33,11 +33,13 @@ try {
     } elseif (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
         if ($action === 'media') {
             $file = $inbox->media($branch, $phone, query_string('event'));
-            $inline = $file['type'] === 'image' && in_array($file['mime'], ['image/jpeg', 'image/png', 'image/webp'], true);
-            header('Content-Type: ' . ($inline ? $file['mime'] : 'application/octet-stream'));
+            $presentation = WhatsAppInbox::mediaPresentation($file, query_string('download') === '1');
+            header('Content-Type: ' . $presentation['mime']);
             header('X-Content-Type-Options: nosniff');
-            header("Content-Security-Policy: default-src 'none'; sandbox");
-            header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . "; filename*=UTF-8''" . rawurlencode($file['name']));
+            header("Content-Security-Policy: default-src 'none'; frame-ancestors 'self'" . ($presentation['pdf'] ? '' : '; sandbox'));
+            header('X-Frame-Options: SAMEORIGIN');
+            header('Content-Length: ' . strlen($file['bytes']));
+            header('Content-Disposition: ' . $presentation['disposition'] . "; filename*=UTF-8''" . rawurlencode($file['name']));
             echo $file['bytes'];
             exit;
         }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/app/bootstrap.php';
 
 $pageTitle = 'Plantillas de WhatsApp';
-$pageSubtitle = 'Plantillas aprobadas por Meta y variables utilizadas por SendMails.';
+$pageSubtitle = 'Creación, aprobación de Meta y variables utilizadas por SendMails.';
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -30,9 +30,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 try {
+    WhatsAppTemplateCreate::pollCurrent();
+    $drafts = WhatsAppTemplateCreate::listing();
     $templates = WhatsAppRepository::templates();
 } catch (Throwable $e) {
     $templates = [];
+    $drafts = $drafts ?? [];
     $error = $error !== '' ? $error : $e->getMessage();
 }
 
@@ -40,6 +43,17 @@ require __DIR__ . '/app/layout/header.php';
 ?>
 
 <?php if ($error): ?><div class="alert error"><?= e($error) ?></div><?php endif; ?>
+
+<section class="card">
+    <div class="toolbar"><div><h2>Creación de plantillas</h2><p class="hint">Guardá un borrador y envialo a revisión cuando esté listo. Meta debe aprobarlo antes de usarlo.</p></div>
+        <?php if (Auth::can('templates.whatsapp.create')): ?><a class="btn" href="whatsapp_template_create.php">Nueva plantilla</a><?php endif; ?>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Estado</th><th>Detalle</th><th></th></tr></thead><tbody>
+    <?php $creationStates = ['draft'=>'Borrador','submitting'=>'Enviando','unknown'=>'Por confirmar','pending'=>'En revisión','approved'=>'Aprobada','rejected'=>'Rechazada','blocked'=>'No disponible','conflict'=>'Revisar','error'=>'Error']; ?>
+    <?php foreach ($drafts as $draft): ?><tr><td><?= e($draft['name']) ?><br><span class="muted"><?= e($draft['language']) ?></span></td><td><?= e($creationStates[$draft['status']]??$draft['status']) ?></td><td><?= e($draft['detail']??'') ?></td><td><a class="btn small secondary" href="whatsapp_template_create.php?id=<?= e($draft['id']) ?>">Abrir</a></td></tr><?php endforeach; ?>
+    <?php if (!$drafts): ?><tr><td colspan="4" class="empty">Todavía no hay borradores ni solicitudes creadas desde SendMails.</td></tr><?php endif; ?>
+    </tbody></table></div>
+</section>
 
 <section class="card">
     <div class="toolbar">

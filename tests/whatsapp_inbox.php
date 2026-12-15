@@ -10,6 +10,7 @@ final class WhatsAppBusinessService
 {
     public static function downloadInboxMedia(array $config, string $id): array
     {
+        if ($id === '987654321') return ['bytes'=>"%PDF-1.4\nfixture",'mime'=>'application/pdf'];
         if ($id !== '123456789') throw new RuntimeException('Medio inesperado.');
         return ['bytes' => 'fixture-image', 'mime' => 'image/png'];
     }
@@ -117,4 +118,12 @@ denied(fn() => $first->media($otherBranch, $phone, $image['id']));
 denied(fn() => $second->media($otherBranch, $phone, $image['id']));
 denied(fn() => $first->media($branch, $phone, (string) $event));
 denied(fn() => $first->media($branch, $phone, '../123'));
+$sentAt = new DateTimeImmutable('-2 days');
+$pdfPayload = json_encode(['from'=>$phone,'type'=>'document','document'=>['id'=>'987654321','mime_type'=>'application/pdf','filename'=>'comprobante.pdf']],JSON_THROW_ON_ERROR);
+WhatsAppRepository::insertEvent($branch,'wamid.inbox.pdf','received',$sentAt,$pdfPayload);
+$pdf = $first->thread($branch,$phone,50)['incoming'][0];
+check($pdf['attachment_mime']==='application/pdf' && $pdf['attachment_name']==='comprobante.pdf','No se identificó el PDF recibido.');
+check($pdf['created_at']===$sentAt->format('Y-m-d H:i:s'),'Un webhook demorado se muestra con la fecha de recepción en lugar de la fecha del mensaje.');
+check(WhatsAppInbox::mediaPresentation($first->media($branch,$phone,$pdf['id']),false)['pdf'],'No se recuperó el PDF para el visor.');
+denied(fn()=>$first->media($otherBranch,$phone,$pdf['id']));
 echo "WHATSAPP INBOX OK: sucursales, lectura compartida, aislamiento, migración, toma, reasignacion, respuesta, cierre, reapertura y adjuntos.\n";

@@ -138,7 +138,7 @@ final class WhatsAppInbox
         $this->assertAccess($branch, $phone);
         $state = self::state($branch, $phone);
         $limit = max(50, min(1000, $limit));
-        $incoming = self::query("SELECT TOP ($limit) CONVERT(varchar(20),id) id, created_at, payload_json FROM dbo.SendMail_WhatsAppIncoming
+        $incoming = self::query("SELECT TOP ($limit) CONVERT(varchar(20),id) id, COALESCE(event_at,created_at) created_at, payload_json FROM dbo.SendMail_WhatsAppIncoming
             WHERE branch_id=? AND phone=? ORDER BY dbo.SendMail_WhatsAppIncoming.id DESC", [$branch, $phone])->fetchAll();
         foreach ($incoming as &$item) {
             $message = json_decode($item['payload_json'], true);
@@ -147,6 +147,7 @@ final class WhatsAppInbox
                 ?? $message['interactive']['button_reply']['title'] ?? $message[$type]['caption'] ?? '[' . $type . ']';
             if (in_array($type, ['image', 'document'], true)) {
                 $item['attachment_type'] = $type;
+                $item['attachment_mime'] = (string)($message[$type]['mime_type'] ?? '');
                 $item['attachment_name'] = $message[$type]['filename'] ?? ($type === 'image' ? 'Imagen recibida' : 'Archivo recibido');
                 $item['body'] = $message[$type]['caption'] ?? '';
                 if (!empty($message[$type]['id'])) {
@@ -180,6 +181,14 @@ final class WhatsAppInbox
         }
         return WhatsAppBusinessService::downloadInboxMedia(Settings::whatsapp($branch), (string) $message[$type]['id'])
             + ['name' => (string) ($message[$type]['filename'] ?? 'imagen'), 'type' => $type];
+    }
+
+    public static function mediaPresentation(array $file, bool $download): array
+    {
+        $image = $file['type'] === 'image' && in_array($file['mime'], ['image/jpeg','image/png','image/webp'], true);
+        $pdf = $file['type'] === 'document' && $file['mime'] === 'application/pdf' && str_starts_with($file['bytes'], '%PDF-');
+        $inline = !$download && ($image || $pdf);
+        return ['mime'=>$inline ? $file['mime'] : 'application/octet-stream', 'disposition'=>$inline ? 'inline' : 'attachment', 'pdf'=>$inline && $pdf];
     }
 
     public function act(string $action, int $branch, string $phone, int $value, string $body, ?array $upload = null): void

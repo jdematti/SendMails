@@ -64,6 +64,12 @@ final class WhatsAppBusinessService
         throw new RuntimeException('La plantilla no pertenece a la cuenta de Meta configurada.');
     }
 
+    public static function createTemplate(array $config, array $payload): array
+    {
+        self::assertConfigured($config);
+        return self::request($config, 'POST', '/' . rawurlencode((string) $config['waba_id']) . '/message_templates', $payload);
+    }
+
     public static function editTemplate(array $config,string $id,array $components): void
     {
         self::assertConfigured($config);

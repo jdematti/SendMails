@@ -66,6 +66,8 @@
 }
 .wa-count { background: #dc2626; color: #fff; width: 1.75rem; min-width: 1.75rem; height: 1.75rem; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: .74rem; font-weight: 700; }
 .wa-inbox .wa-thread-panel { background: var(--wa-canvas); }
+.wa-messages { background-image: radial-gradient(var(--wa-line) .7px, transparent .7px); background-size: 18px 18px; }
+.wa-messages li.wa-day { align-self: center; background: var(--wa-soft); color: var(--wa-secondary); font-size: .75rem; padding: .3rem .8rem; margin-block: .4rem; border-radius: .5rem; }
 .wa-thread-header {
     display: flex; align-items: center; gap: .75rem; flex-wrap: wrap;
     padding: .85rem 1rem; background: var(--wa-panel); border-bottom: 1px solid var(--wa-line);
@@ -141,3 +143,24 @@
 }
 .wa-message-image { display: block; max-width: min(320px, 100%); max-height: 360px; object-fit: contain; border-radius: 8px; }
 .wa-media-link { display: block; margin-block: .4rem; color: inherit; }
+.wa-media-link:not(:has(img)) { padding: .75rem 1rem; border: 1px solid var(--wa-line); border-radius: .6rem; background: var(--wa-soft); text-decoration: none; font-weight: 600; }
+.wa-media-dialog { width: min(1100px, calc(100vw - 2rem)); height: min(900px, calc(100dvh - 2rem)); max-width: none; max-height: none; padding: 0; border: 1px solid #475569; border-radius: .8rem; background: #f8fafc; color: #172b23; box-shadow: 0 15px 60px #0006; }
+.wa-media-dialog[open] { display: flex; flex-direction: column; }
+.wa-media-dialog::backdrop { background: #081410c9; }
+.wa-media-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; padding: .75rem 1rem; border-bottom: 1px solid #cbd5e1; }
+.wa-media-header h2 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.wa-media-header .actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+#wa-media-status, .wa-media-hint { padding: .5rem 1rem; margin: 0; font-size: .82rem; }
+.wa-media-content { flex: 1; min-height: 0; display: grid; place-items: center; overflow: auto; background: #26312c; }
+.wa-pdf-controls { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .5rem; padding: .5rem; background: #edf2ef; }
+.wa-pdf-controls .btn { width: auto; min-width: 1.75rem; flex: 0 0 auto; font-size: .75rem; padding: .4rem .5rem; }
+.wa-pdf-controls span { white-space: nowrap; font-size: .8rem; }
+.wa-pdf-viewer { width: 100%; height: 100%; overflow: auto; padding: 12px; }
+#wa-pdf-canvas { display: block; margin: 0 auto; background: white; box-shadow: 0 2px 12px #0005; }
+#wa-media-image { max-width: 100%; max-height: 100%; object-fit: contain; }
+.wa-media-dialog [hidden] { display: none !important; }
+@media (max-width: 760px) {
+    .wa-media-dialog { width: calc(100vw - .5rem); height: calc(100dvh - .5rem); border-radius: .4rem; }
+    .wa-media-header { padding: .6rem; }
+    .wa-media-header .actions .btn { width: auto; font-size: .75rem; }
+}

@@ -1,4 +1,4 @@
-param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly, [switch]$MailOnly, [switch]$WhatsAppPreviewOnly, [switch]$CampaignMediaOnly, [switch]$TemplateEditOnly, [switch]$WhatsAppBrowserOnly)
+param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly, [switch]$MailOnly, [switch]$WhatsAppPreviewOnly, [switch]$CampaignMediaOnly, [switch]$TemplateEditOnly, [switch]$WhatsAppBrowserOnly, [switch]$TemplateCreateOnly, [ValidateSet('.\SQLEXPRESS','(localdb)\SendMailsTests')][string]$SqlServer='.\SQLEXPRESS')
 $Browser = $Browser -or $Smoke
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
@@ -6,6 +6,7 @@ $testName='SendMails_Agility_Test_'+[guid]::NewGuid().ToString('N').Substring(0,
 $server=$null
 $created=$false
 $previousDatabase=$env:SENDMAILS_TEST_DATABASE
+$previousTestServer=$env:SENDMAILS_TEST_SERVER
 $noTransport='mail,fsockopen,pfsockopen,stream_socket_client,curl_exec,exec,shell_exec,system,passthru,proc_open,popen'
 function Run-Php([string]$File) {
     & php -d ('disable_functions='+$noTransport) (Join-Path $PSScriptRoot $File)
@@ -13,10 +14,28 @@ function Run-Php([string]$File) {
 }
 Push-Location $project
 try {
-    & sqlcmd -S '.\SQLEXPRESS' -E -C -b -Q "CREATE DATABASE [$testName]"
+    Run-Php 'whatsapp_template_create_validation.php'
+    Run-Php 'whatsapp_template_create_permissions.php'
+    Run-Php 'whatsapp_inbox_media.php'
+    $env:SENDMAILS_TEST_SERVER=$SqlServer
+    & sqlcmd -S $SqlServer -E -C -b -Q "CREATE DATABASE [$testName]"
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la base temporal local.' }
     $created=$true
     $env:SENDMAILS_TEST_DATABASE=$testName
+    if ($TemplateCreateOnly) {
+        Run-Php 'integration.php'; Run-Php 'whatsapp_template_create.php'
+        if ($Browser) {
+            Run-Php 'smoke_setup.php'
+            $log=Join-Path $env:TEMP ($testName+'-template-create-http')
+            $server=Start-Process -FilePath (Get-Command php).Source -ArgumentList @('-d',('disable_functions='+$noTransport),'-S','127.0.0.1:8765','tests/smoke_router.php') -WorkingDirectory $project -WindowStyle Hidden -RedirectStandardOutput ($log+'.out') -RedirectStandardError ($log+'.err') -PassThru
+            Start-Sleep -Milliseconds 500
+            if ($server.HasExited) { throw 'No se pudo iniciar el servidor de creación de plantillas.' }
+            & node (Join-Path $PSScriptRoot 'browser_whatsapp_template_http.cjs')
+            if ($LASTEXITCODE -ne 0) { throw 'Falló el flujo HTTP de creación de plantillas.' }
+            if (Select-String -LiteralPath ($log+'.err') -Pattern 'PHP (Warning|Fatal|Parse|Deprecated|Notice)' -Quiet) { throw 'PHP registró errores en la creación de plantillas.' }
+        }
+        return
+    }
     if ($TemplateEditOnly) { Run-Php 'integration.php'; Run-Php 'whatsapp_template_edit.php'; return }
     if ($CampaignMediaOnly) { Run-Php 'integration.php'; Run-Php 'campaign_media.php'; return }
     if ($WhatsAppPreviewOnly) { Run-Php 'integration.php'; Run-Php 'whatsapp_campaign_preview.php'; return }
@@ -148,13 +167,14 @@ try {
         }
     }
     Run-Php 'worker_pipeline.php'
+    Run-Php 'whatsapp_template_create.php'
     Run-Php 'whatsapp_pipeline.php'
     Run-Php 'whatsapp_inbox.php'
     Write-Output 'TODAS LAS PRUEBAS OK. Solo datos ficticios; sin transportes externos ni tareas reales.'
 } finally {
     if ($server -and !$server.HasExited) { Stop-Process -Id $server.Id -Force }
     if ($created -and $testName -match '^SendMails_Agility_Test_[a-f0-9]{12}$') {
-        & sqlcmd -S '.\SQLEXPRESS' -E -C -b -Q "ALTER DATABASE [$testName] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$testName]"
+        & sqlcmd -S $SqlServer -E -C -b -Q "ALTER DATABASE [$testName] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$testName]"
         if ($LASTEXITCODE -ne 0) { Write-Warning ('No se pudo eliminar la base temporal '+$testName) }
         $tempRoot=[IO.Path]::GetFullPath($env:TEMP).TrimEnd('\')
         $testStorage=[IO.Path]::GetFullPath((Join-Path $tempRoot $testName))
@@ -163,5 +183,6 @@ try {
         } else { throw 'Ruta temporal inesperada; no se elimino.' }
     }
     $env:SENDMAILS_TEST_DATABASE=$previousDatabase
+    $env:SENDMAILS_TEST_SERVER=$previousTestServer
     Pop-Location
 }

@@ -18,6 +18,160 @@
     const fileImage = byId('file-image');
     let attachment = null, previewUrl = '', listState = '';
     let active = null, busy = false, refreshId = 0, listId = 0, marked = '0', rendered = '', controls = '', limit = 50;
+    const mediaDialog = byId('media-dialog');
+    let mediaRequest = null, mediaUrl = '';
+    const pdfBase = new URL('assets/vendor/pdfjs/6.5.438/', location.href).href;
+    let pdfModule = null, pdfTask = null, pdfDocument = null, pdfRender = null, pdfPage = 1, pdfZoom = 1, pdfRendering = false;
+
+    function pdfControls() {
+        byId('pdf-prev').disabled = pdfRendering || pdfPage <= 1;
+        byId('pdf-next').disabled = pdfRendering || !pdfDocument || pdfPage >= pdfDocument.numPages;
+        byId('pdf-minus').disabled = pdfRendering || pdfZoom <= .75;
+        byId('pdf-plus').disabled = pdfRendering || pdfZoom >= 2;
+        byId('pdf-page').textContent = pdfDocument ? 'Página ' + pdfPage + ' de ' + pdfDocument.numPages : '';
+        byId('pdf-zoom').textContent = Math.round(pdfZoom * 100) + '%';
+    }
+
+    async function renderPdf() {
+        if (!pdfDocument || pdfRendering || !mediaDialog.open) return false;
+        const document = pdfDocument;
+        pdfRendering = true; pdfControls();
+        byId('pdf-canvas').dataset.ready = 'false';
+        try {
+            const page = await document.getPage(pdfPage);
+            if (document !== pdfDocument || !mediaDialog.open) return;
+            const natural = page.getViewport({scale:1});
+            const scale = Math.max(100, byId('pdf-viewer').clientWidth - 24) / natural.width * pdfZoom;
+            const viewport = page.getViewport({scale});
+            const outputScale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(16000000 / (viewport.width * viewport.height)));
+            const canvas = byId('pdf-canvas');
+            canvas.width = Math.floor(viewport.width * outputScale);
+            canvas.height = Math.floor(viewport.height * outputScale);
+            canvas.style.width = Math.floor(viewport.width) + 'px';
+            canvas.style.height = Math.floor(viewport.height) + 'px';
+            canvas.setAttribute('aria-label','Página ' + pdfPage + ' de ' + document.numPages + ' del PDF recibido');
+            pdfRender = page.render({canvasContext:canvas.getContext('2d'),viewport,
+                transform:outputScale !== 1 ? [outputScale,0,0,outputScale,0,0] : null});
+            await pdfRender.promise;
+            if (document === pdfDocument && mediaDialog.open) {
+                canvas.dataset.ready = 'true';
+                byId('pdf-viewer').scrollTop = 0;
+                return true;
+            }
+        } catch (e) {
+            if (e.name !== 'RenderingCancelledException' && document === pdfDocument) byId('media-status').textContent = 'No se pudo mostrar esta página. Usá Descargar para abrir el archivo.';
+            return false;
+        } finally {
+            if (document === pdfDocument) { pdfRendering = false; pdfRender = null; pdfControls(); }
+        }
+    }
+
+    byId('pdf-prev').addEventListener('click', () => { pdfPage--; renderPdf(); });
+    byId('pdf-next').addEventListener('click', () => { pdfPage++; renderPdf(); });
+    byId('pdf-minus').addEventListener('click', () => { pdfZoom = Math.max(.75, pdfZoom - .25); renderPdf(); });
+    byId('pdf-plus').addEventListener('click', () => { pdfZoom = Math.min(2, pdfZoom + .25); renderPdf(); });
+    let resizeTimer;
+    window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderPdf, 200); });
+
+    function releaseMedia() {
+        mediaRequest?.abort();
+        mediaRequest = null;
+        pdfRender?.cancel();
+        pdfTask?.destroy().catch(() => {});
+        pdfTask = null; pdfDocument = null; pdfRender = null; pdfRendering = false; pdfPage = 1; pdfZoom = 1;
+        byId('pdf-canvas').width = 0;
+        byId('pdf-canvas').height = 0;
+        byId('pdf-canvas').dataset.ready = 'false';
+        byId('media-image').removeAttribute('src');
+        byId('pdf-viewer').hidden = true;
+        byId('pdf-controls').hidden = true;
+        byId('media-image').hidden = true;
+        if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+        mediaUrl = '';
+    }
+
+    async function openMedia(item) {
+        releaseMedia();
+        const controller = new AbortController();
+        mediaRequest = controller;
+        byId('media-title').textContent = item.attachment_name;
+        byId('media-open').href = item.attachment_url;
+        const download = new URL(item.attachment_url, location.href);
+        download.searchParams.set('download', '1');
+        byId('media-download').href = download.href;
+        const status = byId('media-status');
+        let parsingPdf = false;
+        status.textContent = 'Cargando adjunto…';
+        if (!mediaDialog.open) mediaDialog.showModal();
+        try {
+            const response = await fetch(item.attachment_url, {cache:'no-store', signal:controller.signal});
+            if (response.redirected) throw new Error('Tu sesión cambió. Volvé a iniciar sesión.');
+            if (!response.ok) {
+                const value = await response.json().catch(() => ({}));
+                throw new Error(value.error || 'No se pudo recuperar el adjunto. Podés reintentar abriéndolo nuevamente.');
+            }
+            const mime = response.headers.get('Content-Type')?.split(';')[0].trim();
+            if (!['application/pdf','image/jpeg','image/png','image/webp'].includes(mime)) {
+                throw new Error('Este archivo no tiene vista previa. Usá Descargar para abrirlo en tu equipo.');
+            }
+            const blob = await response.blob();
+            if (mediaRequest !== controller || !mediaDialog.open) return;
+            if (mime === 'application/pdf') {
+                parsingPdf = true;
+                status.textContent = 'Preparando vista previa del PDF…';
+                pdfModule ||= import(pdfBase + 'pdf.mjs').catch(error => { pdfModule = null; throw error; });
+                const pdfjs = await pdfModule;
+                if (mediaRequest !== controller || !mediaDialog.open) return;
+                pdfjs.GlobalWorkerOptions.workerSrc = pdfBase + 'pdf.worker.mjs';
+                const bytes = new Uint8Array(await blob.arrayBuffer());
+                if (mediaRequest !== controller || !mediaDialog.open) return;
+                const task = pdfjs.getDocument({data:bytes,isEvalSupported:false,enableXfa:false,
+                    cMapUrl:pdfBase + 'cmaps/',cMapPacked:true,standardFontDataUrl:pdfBase + 'standard_fonts/',
+                    wasmUrl:pdfBase + 'wasm/',iccUrl:pdfBase + 'iccs/'});
+                pdfTask = task;
+                const document = await task.promise;
+                if (mediaRequest !== controller || !mediaDialog.open) { task.destroy().catch(() => {}); return; }
+                pdfDocument = document;
+                byId('pdf-viewer').hidden = false;
+                byId('pdf-controls').hidden = false;
+                if (!await renderPdf()) return;
+                if (mediaRequest !== controller || !mediaDialog.open) return;
+                status.textContent = 'PDF recibido · ' + new Intl.NumberFormat('es-AR', {maximumFractionDigits:1}).format(blob.size / 1024) + ' KB';
+            } else {
+                mediaUrl = URL.createObjectURL(blob);
+                byId('media-image').src = mediaUrl;
+                byId('media-image').alt = item.attachment_name;
+                byId('media-image').hidden = false;
+                status.textContent = 'Imagen recibida';
+            }
+        } catch (e) {
+            if (e.name !== 'AbortError' && mediaRequest === controller) {
+                status.textContent = e.name === 'PasswordException' ? 'El PDF está protegido con contraseña. Usá Descargar para abrirlo.' :
+                    (e.name === 'InvalidPDFException' ? 'No se pudo leer el PDF. Usá Descargar para revisar el archivo.' :
+                    (parsingPdf ? 'No se pudo abrir la vista previa del PDF. Podés descargarlo o volver a intentarlo.' : e.message));
+            }
+        }
+    }
+
+    byId('media-close').addEventListener('click', () => mediaDialog.close());
+    mediaDialog.addEventListener('close', releaseMedia);
+    mediaDialog.addEventListener('click', event => {
+        if (event.target !== mediaDialog) return;
+        const rect = mediaDialog.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) mediaDialog.close();
+    });
+    window.addEventListener('pagehide', releaseMedia);
+
+    function dayLabel(value) {
+        const day = value.slice(0, 10);
+        const now = new Date(), yesterday = new Date();
+        yesterday.setDate(now.getDate() - 1);
+        const localDay = date => date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+        if (day === localDay(now)) return 'Hoy';
+        if (day === localDay(yesterday)) return 'Ayer';
+        const date = new Date(day + 'T12:00:00');
+        return Number.isNaN(date.getTime()) ? day : new Intl.DateTimeFormat('es-AR', {day:'numeric', month:'long', year:'numeric'}).format(date);
+    }
 
     function element(tag, label, className) {
         const node = document.createElement(tag);
@@ -77,6 +231,7 @@
             chat.addEventListener('click', () => {
                 root.classList.add('wa-chat-open');
                 if (active?.phone === row.phone && active?.branch == row.branch_id) return;
+                if (mediaDialog.open) mediaDialog.close();
                 active = {branch: row.branch_id, phone: row.phone};
                 updateAccountTitle(row.branch_id);
                 marked = '0';
@@ -189,22 +344,37 @@
         if (rendered !== renderedState) {
             const previousHeight = messages.scrollHeight;
             const previousTop = messages.scrollTop;
+            const followNewest = !rendered || previousHeight - previousTop - messages.clientHeight < 100;
             rendered = renderedState;
             messages.replaceChildren();
+            let previousDay = '';
             for (const item of items) {
+                const day = item.created_at.slice(0,10);
+                if (day !== previousDay) {
+                    const separator = element('li', dayLabel(item.created_at), 'wa-day');
+                    messages.append(separator);
+                    previousDay = day;
+                }
                 const bubble = element('li', undefined, item.incoming ? 'wa-incoming' : 'wa-outgoing');
                 if (item.attachment_name) {
                     bubble.append(element('div', (item.attachment_type === 'image' ? 'Imagen · ' : 'Documento · ') + item.attachment_name, 'wa-message-file'));
                     if (item.attachment_url) {
-                        const link = element('a', 'Abrir adjunto', 'wa-media-link');
+                        const pdf = item.attachment_mime === 'application/pdf' || /\.pdf$/i.test(item.attachment_name);
+                        const link = element('a', pdf ? 'PDF · Ver documento' : 'Abrir adjunto', 'wa-media-link');
                         link.href = item.attachment_url;
                         link.target = '_blank';
                         link.rel = 'noopener';
+                        link.addEventListener('click', event => {
+                            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                            event.preventDefault();
+                            openMedia(item);
+                        });
                         if (item.attachment_type === 'image') {
                             const image = element('img', undefined, 'wa-message-image');
                             image.alt = item.attachment_name;
                             image.loading = 'lazy';
                             image.src = item.attachment_url;
+                            image.addEventListener('load', () => { if (followNewest && messages.scrollHeight - messages.scrollTop - messages.clientHeight < image.height + 100) messages.scrollTop = messages.scrollHeight; });
                             image.addEventListener('error', () => {
                                 image.remove();
                                 link.textContent = 'No se pudo cargar la imagen. Abrir para ver el motivo.';
@@ -215,11 +385,13 @@
                     }
                 }
                 if (item.body) bubble.append(element('div', item.body, 'wa-body'));
-                bubble.append(element('small', (item.incoming ? 'Cliente' : item.author || 'Operador') + ' · ' + item.created_at.slice(0, 16)));
+                const stamp = element('small', (item.incoming ? '' : (item.author || 'Operador') + ' · ') + item.created_at.slice(11, 16));
+                stamp.title = item.created_at;
+                bubble.append(stamp);
                 messages.append(bubble);
             }
             messages.hidden = false;
-            messages.scrollTop = preservePosition ? previousTop + messages.scrollHeight - previousHeight : messages.scrollHeight;
+            messages.scrollTop = preservePosition ? previousTop + messages.scrollHeight - previousHeight : (followNewest ? messages.scrollHeight : previousTop);
         }
         const newestShown = String(thread.incoming[0]?.id || '0');
         if (!document.hidden && BigInt(newestShown) > BigInt(marked)) {
@@ -274,6 +446,13 @@
             act('reply', {body: text});
         }
     });
+    body.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+            event.preventDefault();
+            form.requestSubmit();
+        }
+    });
+    body.title = 'Enter para enviar; Shift + Enter para una nueva línea.';
     byId('attach').addEventListener('click', () => fileInput.click());
     byId('remove-file').addEventListener('click', () => setAttachment(null));
     fileInput.addEventListener('change', () => {

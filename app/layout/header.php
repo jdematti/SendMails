@@ -12,7 +12,7 @@ $navItems = [
 $templateItems = [
     ['href' => 'templates.php', 'label' => 'Campañas', 'pages' => ['templates.php', 'template_edit.php']],
     ['href' => 'invoice_templates.php', 'label' => 'Facturas', 'pages' => ['invoice_templates.php', 'invoice_template_edit.php']],
-    ['href' => 'whatsapp_templates.php', 'label' => 'WhatsApp', 'pages' => ['whatsapp_templates.php']],
+    ['href' => 'whatsapp_templates.php', 'label' => 'WhatsApp', 'pages' => ['whatsapp_templates.php','whatsapp_template_create.php']],
 ];
 $campaignItems = [
     ['href' => 'send.php', 'label' => 'Crear Campaña', 'pages' => ['send.php']],

@@ -19,8 +19,8 @@ final class CampaignMedia
 
     private static function branch(string $kind): int
     {
-        if(!in_array($kind,['campaign','invoice'],true)) throw new InvalidArgumentException('Tipo de envío inválido.');
-        Auth::requirePermission($kind.'.prepare');
+        if(!in_array($kind,['campaign','invoice','template'],true)) throw new InvalidArgumentException('Tipo de envío inválido.');
+        Auth::requirePermission($kind==='template'?'templates.whatsapp.view':$kind.'.prepare');
         $user=Auth::currentUser(); $branch=(int)BranchRepository::currentId();
         if(!$user || !$branch || !BranchRepository::userCanAccess((int)$user['id'],$branch)) throw new DomainException('No tienes acceso a esta sucursal.');
         return $branch;
@@ -28,6 +28,7 @@ final class CampaignMedia
 
     public static function store(string $path,string $name,string $kind): array
     {
+        if($kind==='template') Auth::requirePermission('templates.whatsapp.create');
         $branch=self::branch($kind); $size=is_file($path)?filesize($path):0;
         if(!$size || $size>self::MAX_BYTES) throw new InvalidArgumentException('Elegí una imagen JPG o PNG de hasta 5 MB.');
         $bytes=file_get_contents($path); $info=@getimagesizefromstring($bytes);

@@ -2,10 +2,14 @@
 declare(strict_types=1);
 
 // This harness never loads storage/db_config.json. It connects only to a temporary,
-// explicitly named database on the local SQLEXPRESS instance using Windows authentication.
+// explicitly named database on an allowlisted local test instance using Windows authentication.
 $testDatabase = (string) getenv('SENDMAILS_TEST_DATABASE');
 if (!preg_match('/^SendMails_Agility_Test_[a-f0-9]{12}$/D', $testDatabase)) {
     throw new RuntimeException('Define SENDMAILS_TEST_DATABASE con el nombre de una base temporal de pruebas.');
+}
+$testServer = getenv('SENDMAILS_TEST_SERVER') ?: '.\SQLEXPRESS';
+if (!in_array($testServer, ['.\SQLEXPRESS', '(localdb)\SendMailsTests'], true)) {
+    throw new RuntimeException('Instancia SQL de pruebas no permitida.');
 }
 require_once __DIR__ . '/../vendor/autoload.php';
 $testStorage = sys_get_temp_dir() . '/' . $testDatabase;
@@ -24,7 +28,7 @@ final class Database
     public static function pdo(): PDO
     {
         if (!self::$connection) {
-            self::$connection = new PDO('sqlsrv:Server=.\SQLEXPRESS;Database=' . getenv('SENDMAILS_TEST_DATABASE') . ';Encrypt=no;TrustServerCertificate=yes', null, null,
+            self::$connection = new PDO('sqlsrv:Server=' . (getenv('SENDMAILS_TEST_SERVER') ?: '.\SQLEXPRESS') . ';Database=' . getenv('SENDMAILS_TEST_DATABASE') . ';Encrypt=no;TrustServerCertificate=yes', null, null,
                 [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC, PDO::SQLSRV_ATTR_ENCODING=>PDO::SQLSRV_ENCODING_UTF8]);
             if (self::$connection->query('SELECT DB_NAME()')->fetchColumn() !== getenv('SENDMAILS_TEST_DATABASE')) throw new RuntimeException('Base inesperada.');
         }
@@ -33,7 +37,7 @@ final class Database
     public static function configExists(): bool { return true; }
     public static function loadConfig(): array
     {
-        return ['server'=>'.\SQLEXPRESS','database'=>getenv('SENDMAILS_TEST_DATABASE'),'username'=>'fixture','password'=>'fixture-only','encrypt'=>'no','trust_server_certificate'=>true];
+        return ['server'=>getenv('SENDMAILS_TEST_SERVER') ?: '.\SQLEXPRESS','database'=>getenv('SENDMAILS_TEST_DATABASE'),'username'=>'fixture','password'=>'fixture-only','encrypt'=>'no','trust_server_certificate'=>true];
     }
     public static function connect(array $config): PDO
     {

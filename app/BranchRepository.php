@@ -141,6 +141,7 @@ final class BranchRepository
         $references = [
             'dbo.SendMail_CampaignMedia',
             'dbo.SendMail_WhatsAppTemplateEdits',
+            'dbo.SendMail_WhatsAppTemplateCreates',
             'dbo.SendMail_Prospects',
             'dbo.SendMail_Templates',
             'dbo.SendMail_InvoiceTemplates',

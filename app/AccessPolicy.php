@@ -18,6 +18,7 @@ final class AccessPolicy
             'invoice_templates.php'=>'templates.invoice.view','invoice_template_edit.php'=>'templates.invoice.view',
             'whatsapp_templates.php'=>'templates.whatsapp.view','attachment_preview.php'=>'templates.campaign.view',
             'whatsapp_inbox.php'=>'inbox.view','whatsapp_inbox_api.php'=>'inbox.view',
+            'whatsapp_template_create.php'=>'templates.whatsapp.view','whatsapp_template_create_api.php'=>'templates.whatsapp.view',
             'activity.php'=>'history.view','logs.php'=>'history.view','queue.php'=>'history.view',
             'campaigns.php'=>'campaign.view','invoice_sends.php'=>'invoice.view','invoice_queue.php'=>'invoice.view',
             'invoice_export.php'=>'invoice.export','queue_process_step.php'=>'history.view','invoice_process_step.php'=>'history.view',
@@ -34,7 +35,8 @@ final class AccessPolicy
         Auth::requirePermission($permission??'__unknown_route');
         if($page==='campaign_media.php') {
             $kind=query_string('kind','campaign');
-            Auth::requirePermission(in_array($kind,['campaign','invoice'],true)?$kind.'.prepare':'__invalid_kind');
+            Auth::requirePermission($kind==='template'?'templates.whatsapp.view':(in_array($kind,['campaign','invoice'],true)?$kind.'.prepare':'__invalid_kind'));
+            if($kind==='template' && ($_SERVER['REQUEST_METHOD']??'GET')==='POST') Auth::requirePermission('templates.whatsapp.create');
         }
         if(in_array($page,['send.php','compose.php'],true) && query_string('source')==='prospects') Auth::requirePermission('prospects.view');
         if($page==='prospect_import.php') Auth::requirePermission('prospects.import');
@@ -43,6 +45,8 @@ final class AccessPolicy
         if(!$post) return;
         $action=post_string('action');
         switch($page) {
+            case 'whatsapp_template_create_api.php':
+                Auth::requirePermission(['save'=>'templates.whatsapp.create','submit'=>'templates.whatsapp.publish','check'=>'templates.whatsapp.view'][$action]??'__invalid_action'); break;
             case 'clients.php': Auth::requirePermission('clients.exclude'); break;
             case 'users.php': Auth::requirePermission('admin.settings'); break;
             case 'template_edit.php': case 'invoice_template_edit.php':

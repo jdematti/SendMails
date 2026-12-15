@@ -64,6 +64,32 @@ require __DIR__ . '/app/layout/header.php';
         </form>
     </section>
 </section>
+<dialog id="wa-media-dialog" class="wa-media-dialog" aria-labelledby="wa-media-title">
+    <header class="wa-media-header">
+        <h2 id="wa-media-title">Adjunto recibido</h2>
+        <div class="actions">
+            <a id="wa-media-open" class="btn small secondary" target="_blank" rel="noopener">Abrir en otra pestaña</a>
+            <a id="wa-media-download" class="btn small secondary">Descargar</a>
+            <button id="wa-media-close" class="btn small secondary" type="button" autofocus>Cerrar</button>
+        </div>
+    </header>
+    <p id="wa-media-status" role="status" aria-live="polite">Cargando adjunto…</p>
+    <nav id="wa-pdf-controls" class="wa-pdf-controls" aria-label="Controles del PDF" hidden>
+        <button id="wa-pdf-prev" class="btn small secondary" type="button">Anterior</button>
+        <span id="wa-pdf-page" aria-live="polite"></span>
+        <button id="wa-pdf-next" class="btn small secondary" type="button">Siguiente</button>
+        <button id="wa-pdf-minus" class="btn small secondary" type="button" aria-label="Reducir PDF">−</button>
+        <span id="wa-pdf-zoom"></span>
+        <button id="wa-pdf-plus" class="btn small secondary" type="button" aria-label="Ampliar PDF">+</button>
+    </nav>
+    <div class="wa-media-content">
+        <div id="wa-pdf-viewer" class="wa-pdf-viewer" role="region" aria-label="Vista previa del PDF recibido" tabindex="0" hidden>
+            <canvas id="wa-pdf-canvas" role="img" aria-label="Página del PDF"></canvas>
+        </div>
+        <img id="wa-media-image" alt="" hidden>
+    </div>
+    <p class="wa-media-hint">Si el navegador no muestra el PDF, usá Abrir en otra pestaña o Descargar.</p>
+</dialog>
 <script type="application/json" id="wa-account-phones"><?= json_encode($branchPhones, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 <script src="assets/js/whatsapp-inbox.js?v=<?= (int) filemtime(__DIR__ . '/assets/js/whatsapp-inbox.js') ?>" defer></script>
 <?php require __DIR__ . '/app/layout/footer.php'; ?>

@@ -1,5 +1,13 @@
 # SendMails: referencia técnica
 
+## Creación de plantillas WhatsApp (2026-12-14)
+
+`WhatsAppTemplateCreate.php` y las rutas `whatsapp_template_create.php`/`whatsapp_template_create_api.php` agregan borradores con revisión optimista, creación explícita y seguimiento de Meta por sucursal. Esquema `20261214-1`. El permiso `templates.whatsapp.create` se asigna explícitamente; `publish` permite enviar a revisión el borrador guardado. `CampaignMedia` admite el ámbito privado `template`, separado de campañas/facturas. El worker consulta pendientes antes del control de envíos y el editor consulta como máximo una vez por minuto. Un timeout de creación se reconcilia por cuenta/nombre/idioma/contenido y nunca repite el POST. La aprobación importa la plantilla al catálogo con el mapeo elegido; no envía campañas. Ver README para alcance, despliegue y comandos de prueba. El 2026-12-15 pasó la integración con SQL real en LocalDB temporal y Meta simulado; no se publicaron plantillas reales ni se migró producción durante la validación.
+
+## Visor de adjuntos en bandeja (2026-12-15)
+
+PDF e imágenes recibidos se abren en `<dialog>` con cierre accesible, descarga y apertura externa. PDF.js 6.5.438 se incluye con sus recursos locales en `assets/vendor/pdfjs/`, se carga bajo demanda y dibuja un canvas por página con navegación y zoom. Los bytes siguen pasando por `WhatsAppInbox::media` y la autorización de conversación/sucursal; `mediaPresentation` limita los MIME inline y fuerza descarga cuando corresponde. El tiempo de entrada usa `event_at` con fallback a `created_at`, para mostrar correctamente reintentos de Meta. La suite puede usar exclusivamente SQLEXPRESS o `(localdb)\SendMailsTests` y nunca lee la configuración real. Ver README y los tests `whatsapp_inbox_media.php`/`browser_whatsapp_inbox.cjs`.
+
 Fecha de revisión: 2026-09-14. Referencia local para próximos cambios, basada en el código disponible. Volver a comprobar los archivos afectados antes de modificar: este documento puede quedar desactualizado.
 
 Actualización 2026-09-14: se implementaron adjuntos para plantillas de campañas email. Ver detalles en la sección Plantillas y correo. Las observaciones de la revisión inicial siguientes describen el estado anterior a ese cambio.

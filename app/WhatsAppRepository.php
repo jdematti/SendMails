@@ -57,6 +57,11 @@ final class WhatsAppRepository
         }
         $config = Settings::whatsapp($branchId);
         $remoteTemplates = WhatsAppBusinessService::fetchTemplates($config);
+        return self::importTemplates($remoteTemplates, $branchId);
+    }
+
+    public static function importTemplates(array $remoteTemplates, int $branchId): int
+    {
         $pdo = Database::pdo();
         $stmt = $pdo->prepare(
             "MERGE dbo.SendMail_WhatsAppTemplates AS target

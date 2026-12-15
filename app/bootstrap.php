@@ -34,6 +34,7 @@ require_once __DIR__ . '/WhatsAppRepository.php';
 require_once __DIR__ . '/WhatsAppBusinessService.php';
 require_once __DIR__ . '/CampaignMedia.php';
 require_once __DIR__ . '/WhatsAppTemplateEdit.php';
+require_once __DIR__ . '/WhatsAppTemplateCreate.php';
 require_once __DIR__ . '/MailerService.php';
 require_once __DIR__ . '/InvoiceMailerService.php';
 require_once __DIR__ . '/WhatsAppMailerService.php';
@@ -66,7 +67,7 @@ try {
     Auth::enforceRequest();
 } catch (DomainException $e) {
     http_response_code(403);
-    if (stripos((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false || in_array(basename($_SERVER['SCRIPT_NAME'] ?? ''), ['compose_api.php','whatsapp_inbox_api.php','worker_control.php','attachment_preview.php'], true)) {
+    if (stripos((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false || in_array(basename($_SERVER['SCRIPT_NAME'] ?? ''), ['compose_api.php','whatsapp_inbox_api.php','whatsapp_template_create_api.php','worker_control.php','attachment_preview.php'], true)) {
         header('Content-Type: application/json; charset=UTF-8');
         exit(json_encode(['ok'=>false,'error'=>$e->getMessage()], JSON_UNESCAPED_UNICODE));
     }

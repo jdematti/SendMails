@@ -4,6 +4,15 @@ if (PHP_SAPI !== 'cli') exit(1);
 define('STORAGE_PATH',sys_get_temp_dir().'/sendmails-worker-test-'.bin2hex(random_bytes(8)));
 mkdir(STORAGE_PATH,0700,true);
 $_SESSION=['branch_id'=>99];
+// Polling is tested with SQL in the template suites; this unit isolates dispatch/control.
+final class WhatsAppTemplateEdit {
+    public static array $polled=[];
+    public static function pollWorker(int $branch): void { self::$polled[]=$branch; }
+}
+final class WhatsAppTemplateCreate {
+    public static array $polled=[];
+    public static function pollWorker(int $branch): void { self::$polled[]=$branch; }
+}
 final class Database {
     public static function pdo() {
         return new class { public function query(string $sql) { return new class { public function fetchAll(int $mode):array { return [1,2]; } }; } };
@@ -35,6 +44,7 @@ try {
     $result=WorkerRuntime::process(0,0);
     WorkerRuntime::release('idle',$result['processed']);
     verify($result['sent']===4,'Procesamiento completo');
+    verify(array_values(array_unique(WhatsAppTemplateEdit::$polled))===[1,2] && array_values(array_unique(WhatsAppTemplateCreate::$polled))===[1,2],'Consulta estados Meta de ambas sucursales');
     verify(UnifiedQueueService::$remaining === [1=>0,2=>0], 'Sin limites termina al agotar pendientes');
     verify(array_column(UnifiedQueueService::$sent,'branch')===[1,2,1,2],'Alternancia de sucursales');
     verify(UnifiedQueueService::$sent[2]['at']-UnifiedQueueService::$sent[0]['at']>=2,'Intervalo sucursal 1');
@@ -44,10 +54,12 @@ try {
     verify(isset($state['next_by_channel']['1:email'],$state['next_by_channel']['2:email']),'Intervalos persistidos');
     verify(WorkerRuntime::serviceStatus(1)['healthy'], 'Sucursal activa en verde');
     WorkerControl::set(1,false,1,0);
+    WhatsAppTemplateCreate::$polled=[];
     UnifiedQueueService::$remaining=[1=>2,2=>2]; UnifiedQueueService::$sent=[];
     verify(WorkerRuntime::acquire(),'Adquirir con una sucursal detenida');
     $result=WorkerRuntime::process(4,8); WorkerRuntime::release('idle',$result['processed']);
     verify(array_column(UnifiedQueueService::$sent,'branch')===[2,2], 'Detener una sucursal conserva las otras activas');
+    verify(in_array(1,WhatsAppTemplateCreate::$polled,true),'Detener envíos no debe detener la consulta de aprobaciones');
     verify(WorkerRuntime::serviceStatus(1)['state']==='stopped' && !WorkerRuntime::serviceStatus(1)['healthy'],'Sucursal detenida en rojo');
     WorkerControl::set(1,true,1,1);
     UnifiedQueueService::$remaining=[1=>2,2=>2]; UnifiedQueueService::$sent=[];
