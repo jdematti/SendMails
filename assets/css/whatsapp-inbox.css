@@ -134,6 +134,23 @@
 #wa-pdf-canvas { display: block; margin: 0 auto; background: white; box-shadow: 0 2px 12px #0005; }
 #wa-media-image { max-width: 100%; max-height: 100%; object-fit: contain; }
 .wa-media-dialog [hidden] { display: none !important; }
+.wa-emoji-picker { --emoji-panel: #fff; --emoji-soft: #f0f2f5; --emoji-line: #dbe2e5; --emoji-text: #111b21; --emoji-muted: #667781; --emoji-accent: #008069; position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 8px; padding: 12px; overflow: auto; border: 1px solid var(--emoji-line); border-radius: 12px; background: var(--emoji-panel); color: var(--emoji-text); box-shadow: 0 6px 28px #0004; font-family: "Segoe UI", system-ui, sans-serif; }
+.wa-emoji-picker[hidden] { display: none !important; }
+.wa-emoji-head { display: flex; align-items: center; justify-content: space-between; flex: 0 0 auto; }
+.wa-emoji-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.wa-emoji-picker button { transform: none; box-shadow: none; font-weight: 400; }
+.wa-emoji-head button { width: 30px; min-height: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--emoji-muted); font-size: 24px; }
+.wa-emoji-picker label { margin: 0; font-size: 12px; color: var(--emoji-muted); }
+.wa-emoji-picker input { flex: 0 0 auto; width: 100%; min-height: 36px; margin: 0; padding: 8px 10px; border: 1px solid var(--emoji-line); border-radius: 8px; background: var(--emoji-soft); color: var(--emoji-text); font: inherit; font-size: 14px; }
+.wa-emoji-categories { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 5px; }
+.wa-emoji-categories button { width: auto; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 16px; background: var(--emoji-soft); color: var(--emoji-muted); font-size: 12px; }
+.wa-emoji-categories button[aria-pressed="true"] { background: var(--emoji-accent); color: white; }
+.wa-emoji-status { flex: 0 0 auto; margin: 0; font-size: 12px; color: var(--emoji-muted); }
+.wa-emoji-grid { flex: 1 1 auto; min-height: 0; max-height: 248px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill,minmax(36px,1fr)); gap: 4px; padding: 3px; }
+.wa-emoji-grid .wa-emoji-choice { width: 100%; min-width: 0; min-height: 40px; height: 40px; padding: 3px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--emoji-text); font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-size: 25px; line-height: 1; }
+.wa-emoji-picker button:hover { background: var(--emoji-soft); color: var(--emoji-text); }
+.wa-emoji-picker button:focus-visible, .wa-emoji-picker input:focus-visible { outline: 2px solid var(--emoji-accent); outline-offset: 1px; }
+@media (prefers-color-scheme: dark) { .wa-emoji-picker { color-scheme: dark; --emoji-panel: #202c33; --emoji-soft: #2a3942; --emoji-line: #37464f; --emoji-text: #e9edef; --emoji-muted: #aebac1; --emoji-accent: #008069; } }
 @media (max-width: 760px) {
     .wa-media-dialog { width: calc(100vw - .5rem); height: calc(100dvh - .5rem); border-radius: .4rem; }
     .wa-media-header { padding: .6rem; }

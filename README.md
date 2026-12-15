@@ -1,5 +1,13 @@
 # SendMails
 
+## Emojis en las respuestas de WhatsApp (2026-12-15)
+
+El botón de cara junto a Adjuntar abre un selector local con 86 emojis frecuentes, categorías y búsqueda en español. Se puede insertar en la posición del cursor o reemplazar el texto seleccionado. Elegir un emoji no envía el mensaje: el operador conserva el botón Enviar o Enter. También se pueden pegar emojis desde el teclado del sistema. Los símbolos se envían como texto Unicode, incluidos los compuestos y banderas.
+
+El selector respeta el límite actual del cuadro de texto (4.096 para mensajes, 1.024 para comentarios de adjuntos), los permisos, la asignación y la ventana de respuesta existentes. Se puede recorrer con flechas, cerrar con Escape o un clic afuera y usar en móvil. No carga fuentes ni catálogos externos. La comprobación de navegador valida selección/cursor, búsqueda, ausencia de envío accidental, límites, móvil y el contenido enviado; `-InboxOnly` valida el envío simulado y la conservación exacta de los emojis en SQL.
+
+**Fotos de perfil de clientes:** la API oficial de WhatsApp no permite consultar el avatar del usuario. SendMails mantiene las iniciales; una foto propia cargada manualmente sería una función adicional, no una sincronización con WhatsApp. Referencias: [FAQ del proveedor 360dialog](https://docs.360dialog.com/docs/support/client-faq) y [estructura oficial del webhook de mensajes](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages). Este cambio no agrega migraciones ni permisos nuevos.
+
 ## Bandeja de chats y menú ocultable (2026-12-15)
 
 La bandeja tiene una lista de conversaciones con filas no comprimibles, avatar, nombre, resumen del último mensaje recibido, hora y contador verde de no leídos. El resumen distingue texto, fotos, documentos y otros tipos de mensaje; se consulta con un único lookup de hasta 100 eventos, sin una consulta por conversación. Al ver varias sucursales, se incluye la sucursal en el resumen. Los filtros **Todos / No leídos** respetan la lista de conversaciones autorizadas. Se mantienen la búsqueda por teléfono y el selector de sucursal.

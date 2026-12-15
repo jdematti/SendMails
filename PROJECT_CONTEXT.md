@@ -1,5 +1,9 @@
 # SendMails: referencia técnica
 
+## Selector de emojis (2026-12-15)
+
+`assets/js/whatsapp-emoji.js` agrega el selector con categorías, búsqueda, cursor/selección y navegación por teclado. Se usa Unicode directo, sin CDN ni bibliotecas; el panel flotante sale de los contenedores con overflow de la bandeja y se ajusta al viewport visual del móvil. Cerrar, cambiar de conversación, enviar o perder disponibilidad del formulario oculta el panel. Los límites de mensajes/comentarios se leen del `maxLength` real. `browser_whatsapp_inbox.cjs` comprueba inserción, límites y envío explícito; `whatsapp_inbox.php` de tests verifica round-trip SQL con emojis compuestos y bandera. No hay cambios de esquema ni permisos. La API oficial no provee fotos de perfil de clientes; no se implementó un origen de fotos adicional.
+
 ## Diseño de bandeja y navegación (2026-12-15)
 
 La lista WhatsApp dejó de usar tracks auto de grid: con las hojas globales de densidad las filas bajaban a 36px y su contenido se superponía. `.wa-list` es una columna flex desplazable y `.wa-chat` no se comprime (mínimo 76px); se neutraliza además el desplazamiento global de botones al hacer hover. El diseño adopta paneles/burbujas de estilo WhatsApp, filtros Todos/No leídos, hora, resumen del último mensaje entrante y acciones de gestión bajo `wa-tools`. Los resúmenes se obtienen en una consulta adicional por lista usando los IDs autorizados ya seleccionados; no se hacen N consultas por fila.

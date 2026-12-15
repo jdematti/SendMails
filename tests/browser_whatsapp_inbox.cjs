@@ -19,6 +19,7 @@ function pdfBytes() {
         const page=await browser.newPage({viewport:{width:1440,height:1000}});
         page.on('pageerror',error=>errors.push(error.message));
         let deny=false, badPdf=false, uploads=0, replies=0, slow=false, activeDownloads=0, mediaCalls=0;
+        const replyBodies=[];
         const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6SAAAAABJRU5ErkJggg==','base64');
         const now=new Date();
         const date=offset=>{const d=new Date(now);d.setDate(d.getDate()+offset);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
@@ -47,7 +48,7 @@ function pdfBytes() {
                 }
                 if (action==='list') return route.fulfill({json:[{branch_id:1,phone:'5491100000010',branch_name:'Olavarría',clients:[{oid:1,name:'Ana Pérez'}],unread:1}]});
                 if (action==='thread') return route.fulfill({json:{state:{is_closed:0,owner_id:7,owner_name:'Operador',can_reply:true},assignees:[],incoming,outgoing:[{id:'4',body:'Gracias, lo revisamos.',author:'Operador',created_at:date(0)+' 10:03:00'}],more:false}});
-                if (action==='reply') replies++;
+                if (action==='reply') { replies++; replyBodies.push(new URLSearchParams(route.request().postData()).get('body')); }
                 if (route.request().postData()?.includes('filename=')) uploads++;
                 return route.fulfill({json:{ok:true}});
             }
@@ -58,6 +59,33 @@ function pdfBytes() {
         assert.equal(await page.locator('.wa-day').count(),2);
         assert.equal(await page.locator('.wa-day').last().innerText(),'Hoy');
         assert.equal(await page.locator('#wa-messages small').last().innerText(),'Operador · 10:03');
+        const body=page.locator('#wa-body'), picker=page.locator('#wa-emoji-picker'), toggle=page.locator('#wa-emoji-toggle');
+        const choose=symbol=>page.locator('#wa-emoji-grid button').filter({hasText:symbol}).first().click();
+        await body.fill('Hola mundo'); await body.evaluate(el=>el.setSelectionRange(5,10));
+        await toggle.click(); assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+        await page.locator('#wa-emoji-search').fill('pulgar arriba'); await choose('👍');
+        assert.equal(await body.inputValue(),'Hola 👍'); assert.equal(await picker.isVisible(),false);
+        assert.equal(await body.evaluate(el=>el.selectionStart),7); assert.equal(replies,0,'Insertar no debe enviar automáticamente.');
+        await body.fill('Hola !'); await body.evaluate(el=>el.setSelectionRange(5,5)); await toggle.click();
+        await page.locator('#wa-emoji-search').fill('operadora'); await choose('👩‍💻');
+        assert.equal(await body.inputValue(),'Hola 👩‍💻!'); assert.equal(await body.evaluate(el=>el.selectionStart),5+'👩‍💻'.length);
+        await body.fill('Listo '); await toggle.click(); await page.locator('#wa-emoji-search').fill('confirmado');
+        await page.locator('#wa-emoji-search').press('Enter'); assert.equal(replies,0);
+        await page.locator('#wa-emoji-search').press('ArrowDown'); await page.keyboard.press('Enter');
+        assert.equal(await body.inputValue(),'Listo ✅');
+        await toggle.click(); await page.locator('#wa-emoji-search').fill('sin_resultados_123');
+        assert.equal(await page.locator('#wa-emoji-grid button').count(),0); await page.keyboard.press('Escape');
+        assert.equal(await picker.isVisible(),false); assert.equal(await toggle.evaluate(el=>document.activeElement===el),true);
+        await body.fill('x'.repeat(4096)); await toggle.click(); await page.locator('#wa-emoji-search').fill('corazón rojo'); await choose('❤️');
+        assert.equal((await body.inputValue()).length,4096); assert.match(await page.locator('#wa-emoji-status').innerText(),/límite/);
+        await page.locator('#wa-emoji-close').click();
+        await body.evaluate(el=>el.setSelectionRange(4094,4096)); await toggle.click(); await page.locator('#wa-emoji-search').fill('pulgar arriba'); await choose('👍');
+        assert.equal((await body.inputValue()).length,4096); assert.ok((await body.inputValue()).endsWith('👍'));
+        await page.locator('#wa-file').setInputFiles({name:'muestra.pdf',mimeType:'application/pdf',buffer:pdfBytes()});
+        assert.equal(await body.getAttribute('maxlength'),'1024'); await body.fill('x'.repeat(1024));
+        await toggle.click(); await page.locator('#wa-emoji-search').fill('sonrisa amable'); await choose('😊');
+        assert.equal((await body.inputValue()).length,1024); assert.match(await page.locator('#wa-emoji-status').innerText(),/límite/);
+        await page.locator('#wa-emoji-close').click(); await page.locator('#wa-remove-file').click(); await body.fill('');
         const pdf=page.locator('a.wa-media-link').filter({hasText:'PDF'});
         await pdf.click(); await page.waitForFunction(()=>document.getElementById('wa-pdf-canvas').dataset.ready==='true');
         assert.equal(await page.locator('#wa-media-title').innerText(),'comprobante.pdf');
@@ -96,14 +124,20 @@ function pdfBytes() {
         await page.locator('#wa-media-close').click(); badPdf=false;
         await page.setViewportSize({width:390,height:844});
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+        await toggle.click();
+        assert.ok(await picker.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth+1 && r.top>=0 && r.bottom<=innerHeight+1;}),'Selector visible dentro de la pantalla móvil.');
+        await page.screenshot({path:path.join(os.tmpdir(),'sendmails-inbox-emoji-mobile.png'),fullPage:true});
+        await page.locator('#wa-emoji-close').click();
         await pdf.click(); await page.waitForFunction(()=>document.getElementById('wa-pdf-canvas').dataset.ready==='true');
         assert.ok(await page.locator('#wa-media-dialog').evaluate(d=>d.getBoundingClientRect().width<=innerWidth));
         await page.screenshot({path:path.join(os.tmpdir(),'sendmails-inbox-pdf-mobile.png'),fullPage:true});
         await page.locator('#wa-media-close').click();
         await page.locator('#wa-body').fill('Respuesta de prueba');
         await page.locator('#wa-body').press('Shift+Enter'); assert.match(await page.locator('#wa-body').inputValue(),/\n/);
+        await toggle.click(); await page.locator('#wa-emoji-search').fill('sonrisa amable'); await choose('😊');
         await page.locator('#wa-body').press('Enter'); await page.waitForFunction(()=>document.getElementById('wa-body').value==='');
         assert.equal(replies,1);
+        assert.equal(replyBodies[0],'Respuesta de prueba\n😊','El emoji no viajó en el texto enviado al servidor.');
         assert.deepEqual(errors,[]);
         assert.ok(mediaCalls>=5);
         console.log('INBOX BROWSER OK: PDF e imagen en modal, permisos denegados, cancelación, limpieza de Blob, foco, Escape, móvil, fechas y teclado. API simulada.');

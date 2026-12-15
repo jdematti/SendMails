@@ -16,6 +16,7 @@ final class WhatsAppBusinessService
     }
     public static function sendInboxReply(array $config, string $phone, string $body): string
     {
+        if ($phone === '5491100000010' && $body === 'Hola 😊 👍 ❤️ 👩‍💻 🇦🇷') return 'wamid.inbox.emoji';
         if ($phone !== '5491100000010' || $body !== 'Respuesta de prueba') {
             throw new RuntimeException('El destinatario o el texto no coincide.');
         }
@@ -129,4 +130,7 @@ check(WhatsAppInbox::mediaPresentation($first->media($branch,$phone,$pdf['id']),
 $chat=$first->conversations($phone,$branch)[0];
 check($chat['preview']==='Documento · comprobante.pdf' && $chat['latest_at']===$sentAt->format('Y-m-d H:i:s'),'Resumen o fecha original incorrectos en la lista.');
 denied(fn()=>$first->media($otherBranch,$phone,$pdf['id']));
+$first->act('take',$branch,$phone,0,'');
+$first->act('reply',$branch,$phone,0,'Hola 😊 👍 ❤️ 👩‍💻 🇦🇷');
+check($first->thread($branch,$phone,50)['outgoing'][0]['body']==='Hola 😊 👍 ❤️ 👩‍💻 🇦🇷','No se conservaron los emojis al enviar y guardar en SQL.');
 echo "WHATSAPP INBOX OK: sucursales, lectura compartida, aislamiento, migración, toma, reasignacion, respuesta, cierre, reapertura y adjuntos.\n";

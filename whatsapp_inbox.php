@@ -59,6 +59,7 @@ require __DIR__ . '/app/layout/header.php';
                 <button id="wa-remove-file" class="btn small secondary" type="button">Quitar adjunto</button>
             </div>
             <div class="wa-composer">
+                <button id="wa-emoji-toggle" class="btn small secondary" type="button" aria-label="Insertar emoji" title="Insertar emoji" aria-expanded="false" aria-haspopup="dialog" aria-controls="wa-emoji-picker"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 14a4 4 0 0 0 8 0"></path><circle cx="8.5" cy="9" r=".8" fill="currentColor"></circle><circle cx="15.5" cy="9" r=".8" fill="currentColor"></circle></svg></button>
                 <button id="wa-attach" class="btn small secondary" type="button" aria-label="Adjuntar archivo" title="JPG o PNG hasta 5 MB; documentos hasta 10 MB. L&iacute;mite PHP por archivo: <?= e((string) ini_get('upload_max_filesize')) ?>"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 17 8-8a3 3 0 0 0-4-4L4 14a5 5 0 0 0 7 7l9-9"></path></svg></button>
                 <input id="wa-file" type="file" accept=".jpg,.jpeg,.png,.pdf,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx" hidden>
                 <textarea id="wa-body" aria-label="Respuesta" placeholder="Escribí un mensaje" maxlength="4096" rows="1"></textarea>
@@ -66,6 +67,13 @@ require __DIR__ . '/app/layout/header.php';
             </div>
         </form>
     </section>
+</section>
+<section id="wa-emoji-picker" class="wa-emoji-picker" role="dialog" aria-labelledby="wa-emoji-title" hidden>
+    <header class="wa-emoji-head"><h2 id="wa-emoji-title">Emojis</h2><button id="wa-emoji-close" type="button" aria-label="Cerrar selector de emojis">×</button></header>
+    <label for="wa-emoji-search">Buscar emoji</label><input id="wa-emoji-search" type="search" placeholder="Sonrisa, pulgar, corazón…" autocomplete="off">
+    <div id="wa-emoji-categories" class="wa-emoji-categories" aria-label="Categorías de emojis"></div>
+    <p id="wa-emoji-status" class="wa-emoji-status" role="status" aria-live="polite"></p>
+    <div id="wa-emoji-grid" class="wa-emoji-grid" role="group" aria-label="Emojis disponibles"></div>
 </section>
 <dialog id="wa-media-dialog" class="wa-media-dialog" aria-labelledby="wa-media-title">
     <header class="wa-media-header">
@@ -95,4 +103,5 @@ require __DIR__ . '/app/layout/header.php';
 </dialog>
 <script type="application/json" id="wa-account-phones"><?= json_encode($branchPhones, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 <script src="assets/js/whatsapp-inbox.js?v=<?= (int) filemtime(__DIR__ . '/assets/js/whatsapp-inbox.js') ?>" defer></script>
+<script src="assets/js/whatsapp-emoji.js?v=<?= (int)filemtime(__DIR__.'/assets/js/whatsapp-emoji.js') ?>" defer></script>
 <?php require __DIR__ . '/app/layout/footer.php'; ?>
