@@ -82,8 +82,17 @@ BotRuntime::dispatch(1,$phone);
 botCheck(count(WhatsAppBusinessService::$messages)===$before+1 && BotRuntime::process(1)===null,'Entrega inmediata sin duplicar en el worker');
 $s=[];
 $bot=new WhatsAppBot($acc,WhatsAppBot::DEFAULTS,'5491122222222',static function($email,$token)use(&$code){$code=$token;});
-$bot->reply($s,'123456');
-botCheck($s['step']==='otp' && !isset($bot->reply($s,'MENU')['items']),'OTP requerido');
+$prompt=$bot->reply($s,'123456');
+$buttons=['OTP_UNKNOWN'=>'No lo reconozco','ASESOR'=>'Hablar con un asesor'];
+botCheck(str_contains($prompt['text'],'de***@example.com') && !str_contains(json_encode([$prompt,$s]),'demo@example.com'),'Correo oculto');
+botCheck(WhatsAppBot::messages($prompt)[0]['buttons']===$buttons && max(array_map('mb_strlen',$buttons))<=20,'Botones de verificación');
+foreach (['OTP_UNKNOWN'=>'Correo no reconocido por el cliente','ASESOR'=>'Solicitud de atención'] as $action=>$reason) {
+    $copy=$s;
+    $result=$bot->reply($copy,$action);
+    botCheck($result['handoff']===$reason && $copy['step']==='human' && !isset($copy['hash']) && $bot->reply($copy,$code)===[],'Derivación segura '.$action);
+}
+$retry=$bot->reply($s,'MENU');
+botCheck($s['step']==='otp' && !isset($retry['items']) && $retry['buttons']===$buttons,'OTP requerido');
 botCheck(isset($bot->reply($s,$code)['items']),'OTP válido');
 $bot->reply($s,'8');
 $bot->reply($s,'2');

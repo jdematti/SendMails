@@ -60,6 +60,15 @@ final class WhatsAppBot
             'items'=>$items];
     }
 
+    private const OTP_BUTTONS=['OTP_UNKNOWN'=>'No lo reconozco','ASESOR'=>'Hablar con un asesor'];
+
+    private static function maskedEmail(string $email): string
+    {
+        $at=strrpos($email,'@');
+        $visible=min(2,max(0,$at-1));
+        return substr($email,0,$visible).'***'.substr($email,$at);
+    }
+
     private function handoff(array &$s,string $reason): array
     {
         $s=['step'=>'human','reason'=>$reason]+array_intersect_key($s,array_flip(['line','client']));
@@ -113,7 +122,9 @@ final class WhatsAppBot
             $s=[];
             return ['text'=>$this->cfg['flow']['texts']['close']??BotFlow::TEXTS['close']];
         }
-        if ($cmd==='ASESOR' || ($cmd==='9' && !$reserved)) return $this->handoff($s,'Solicitud de atención');
+        if ($step==='otp' && in_array($cmd,['OTP_UNKNOWN','NO LO RECONOZCO','NO RECONOZCO ESTE CORREO'],true))
+            return $this->handoff($s,'Correo no reconocido por el cliente');
+        if ($cmd==='ASESOR' || ($step==='otp' && $cmd==='HABLAR CON UN ASESOR') || ($cmd==='9' && !$reserved)) return $this->handoff($s,'Solicitud de atención');
         if ($step==='start') {
             $s=['step'=>'line'];
             if (!preg_match('/^\d{3,20}$/D',$cmd)) return ['text'=>$this->cfg['welcome']."\n\n¿Con qué línea te ayudo? Ingresá el número sin espacios.\n\nSi preferís hablar con alguien, escribí ASESOR."];
@@ -133,7 +144,9 @@ final class WhatsAppBot
                 ($this->otp)($owner['email'],$code);
                 $s+=['contact'=>hash('sha256',$owner['email']),'hash'=>password_hash($code,PASSWORD_DEFAULT),'until'=>time()+300,'tries'=>0];
                 $s['step']='otp';
-                return ['text'=>'Ingresá el código que enviamos al correo registrado. Vence en 5 minutos.'];
+                $masked=self::maskedEmail($owner['email']);
+                return ['text'=>"🔐 Enviamos un código al correo registrado del titular: $masked\n\nIngresá los 6 dígitos acá. El código vence en 5 minutos.",
+                    'buttons'=>self::OTP_BUTTONS];
             }
             $s['verified']='phone';
             return $this->menu($s);
@@ -147,7 +160,7 @@ final class WhatsAppBot
             if (time()>$s['until']) return $this->handoff($s,'Código vencido');
             if (!password_verify($cmd,$s['hash'])) {
                 if (++$s['tries']>=3) return $this->handoff($s,'Validación pendiente');
-                return ['text'=>'Código incorrecto. Volvé a intentarlo.'];
+                return ['text'=>'Código incorrecto. Volvé a intentarlo.','buttons'=>self::OTP_BUTTONS];
             }
             unset($s['hash'],$s['tries'],$s['until']);
             $s['verified']='email';
