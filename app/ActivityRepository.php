@@ -79,6 +79,15 @@ final class ActivityRepository
         return [implode(' AND ', $parts), $params];
     }
 
+    public static function exportBatches(array $filters): never
+    {
+        Auth::requirePermission('history.view');
+        if ($filters['kind'] !== 'campaign') Auth::requirePermission('invoice.export');
+        XlsxExport::columns('envios', ['batch_id'=>'ID','name'=>'Envío','kind'=>'Tipo','channel'=>'Canal',
+            'batch_status'=>'Estado','total'=>'Total','processed'=>'Procesados','failed'=>'Fallidos','created_at'=>'Fecha'],
+            self::batches($filters,100,true));
+    }
+
     public static function exportResults(array $filters): never
     {
         [$where, $params] = self::where($filters);
@@ -151,9 +160,10 @@ final class ActivityRepository
         return array_map('intval', $stmt->fetch() ?: []);
     }
 
-    public static function batches(array $filters, int $limit = 100): array
+    public static function batches(array $filters, int $limit = 100, bool $export = false): array|PDOStatement
     {
         $limit = max(1, min($limit, 100));
+        $top = $export ? '' : "TOP $limit ";
         $queries = [];
         foreach (self::sources($filters) as [$queue, $batch, $batchKey, $kind, $channel]) {
             $where = 'branch_id=' . (int) $filters['branch'];
@@ -170,9 +180,9 @@ final class ActivityRepository
                     FROM dbo.$queue WHERE $where GROUP BY branch_id, $batchKey) q
                 INNER JOIN dbo.$batch b ON b.id=q.batch_id AND b.branch_id=q.branch_id $kindFilter";
         }
-        $stmt = Database::pdo()->prepare("SELECT TOP $limit * FROM (" . implode(' UNION ALL ', $queries) . ') batches ORDER BY created_at DESC,batch_id DESC');
+        $stmt = Database::pdo()->prepare("SELECT {$top}* FROM (" . implode(' UNION ALL ', $queries) . ') batches ORDER BY created_at DESC,batch_id DESC');
         $stmt->execute();
-        return $stmt->fetchAll();
+        return $export ? $stmt : $stmt->fetchAll();
     }
 
     public static function change(string $kind, string $channel, int $id, string $action): void

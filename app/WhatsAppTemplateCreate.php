@@ -130,10 +130,10 @@ final class WhatsAppTemplateCreate
         return $row;
     }
 
-    public static function listing(): array
+    public static function listing(bool $export=false): array|PDOStatement
     {
-        $s = Database::pdo()->prepare('SELECT TOP 100 id,name,language,status,remote_status,detail,updated_at FROM dbo.SendMail_WhatsAppTemplateCreates WHERE branch_id=? ORDER BY updated_at DESC,id');
-        $s->execute([self::branch()]); return $s->fetchAll();
+        $s = Database::pdo()->prepare('SELECT '.($export?'':'TOP 100 ').'id,name,language,status,remote_status,detail,updated_at FROM dbo.SendMail_WhatsAppTemplateCreates WHERE branch_id=? ORDER BY updated_at DESC,id');
+        $s->execute([self::branch()]); return $export ? $s : $s->fetchAll();
     }
 
     public static function save(string $id, int $revision, array $data): array

@@ -5,9 +5,16 @@ $error=''; $preview=null;
 if(($_SERVER['REQUEST_METHOD']??'')==='POST') {
     verify_csrf();
     try {
-        if(post_string('action')==='confirm') {
+        if(in_array(post_string('action'),['confirm','xlsx'],true)) {
             $stored=$_SESSION['prospect_import']??null;
             if(!$stored || !hash_equals($stored['token'],post_string('token'))) throw new RuntimeException('La vista previa ya no está disponible. Volvé a cargar el archivo.');
+            if (post_string('action')==='xlsx') {
+                $preview=$stored['preview'];
+                if ($preview['branch']!==ProspectRepository::branch() || $preview['user']!==(int)Auth::currentUser()['id'] || $preview['expires']<time())
+                    throw new RuntimeException('La vista previa venció o cambió la sucursal. Volvé a importar.');
+                XlsxExport::columns('contactos-validos',['name'=>'Nombre','email'=>'Email','phone'=>'WhatsApp',
+                    'allow_email'=>'Permite email','allow_whatsapp'=>'Permite WhatsApp'],$preview['rows']);
+            }
             $result=ProspectImport::commit($stored['preview']); unset($_SESSION['prospect_import']);
             flash('success','Importación completada: '.$result['added'].' agregados y '.$result['duplicates'].' duplicados omitidos al guardar.'); redirect('prospects.php');
         }
@@ -32,7 +39,8 @@ Contacto de ejemplo;;+5491112345678;no;si</pre></div>
 <div class="field full"><label><input type="checkbox" name="allow_email" value="1"> Los contactos tienen autorización para email</label><br><label><input type="checkbox" name="allow_whatsapp" value="1"> Los contactos tienen autorización para WhatsApp</label><p class="hint">Estos valores se usan si el archivo no trae la columna correspondiente. Una columna explícita tiene prioridad. No se actualizan contactos existentes ni sus autorizaciones.</p></div><button type="submit">Revisar importación</button></form></section>
 <?php if($preview): ?><section class="card"><h2>Vista previa</h2><p><?= count($preview['rows']) ?> contactos nuevos válidos · <?= $preview['duplicates'] ?> duplicados omitidos · <?= $preview['invalid'] ?> filas con errores · <?= $preview['blank'] ?> vacías.</p><p class="hint">Se guardarán solamente los contactos válidos mostrados como nuevos. Los existentes se conservan sin modificaciones. La vista previa vence en 15 minutos.</p>
 <?php if($preview['errors']): ?><details open><summary>Errores (hasta 100)</summary><ul><?php foreach($preview['errors'] as $item): ?><li>Fila <?= $item['line'] ?>: <?= e($item['error']) ?></li><?php endforeach; ?></ul></details><?php endif; ?>
-<div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Email</th><th>WhatsApp</th><th>Autorizaciones</th></tr></thead><tbody><?php foreach(array_slice($preview['rows'],0,30) as $r): ?><tr><td><?= e($r['name']) ?></td><td><?= e($r['email']) ?></td><td><?= e($r['phone']) ?></td><td>Email: <?= $r['allow_email']?'Sí':'No' ?> · WhatsApp: <?= $r['allow_whatsapp']?'Sí':'No' ?></td></tr><?php endforeach; ?></tbody></table></div><p class="hint">Se muestran los primeros 30 contactos válidos.</p>
+<?php if($preview['rows']): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="token" value="<?= e($_SESSION['prospect_import']['token']) ?>"><button name="action" value="xlsx" class="btn secondary small">Exportar todo a XLSX</button></form><?php endif; ?>
+<div class="table-wrap"><table data-xlsx="native"><thead><tr><th>Nombre</th><th>Email</th><th>WhatsApp</th><th>Autorizaciones</th></tr></thead><tbody><?php foreach(array_slice($preview['rows'],0,30) as $r): ?><tr><td><?= e($r['name']) ?></td><td><?= e($r['email']) ?></td><td><?= e($r['phone']) ?></td><td>Email: <?= $r['allow_email']?'Sí':'No' ?> · WhatsApp: <?= $r['allow_whatsapp']?'Sí':'No' ?></td></tr><?php endforeach; ?></tbody></table></div><p class="hint">Se muestran los primeros 30 contactos válidos.</p>
 <?php if($preview['rows']): ?><form method="post" data-wait-form><?= csrf_field() ?><input type="hidden" name="action" value="confirm"><input type="hidden" name="token" value="<?= e($_SESSION['prospect_import']['token']) ?>"><button type="submit">Confirmar importación de <?= count($preview['rows']) ?> contactos</button></form><?php endif; ?></section><?php endif; ?>
 <p><a href="prospects.php">Volver a contactos potenciales</a></p>
 <?php require __DIR__.'/app/layout/footer.php'; ?>

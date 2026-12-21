@@ -80,7 +80,7 @@ require __DIR__ . '/app/layout/header.php';
             </details>
             <div class="actions search-actions">
                 <button type="button" id="searchRows">Buscar</button><button type="button" class="btn secondary" id="clearFilters">Limpiar filtros</button>
-                <?php if ($isInvoice): ?><button type="button" class="btn secondary" id="exportInvoices">Exportar resultados</button><?php endif; ?>
+                <?php if ($isInvoice && Auth::can('invoice.export')): ?><button type="button" class="btn secondary" id="exportInvoices">Exportar resultados XLSX</button><?php elseif (!$isInvoice): ?><button type="button" class="btn secondary" id="exportCampaign">Exportar todo a XLSX</button><?php endif; ?>
             </div>
             <div class="selection-toolbar">
                 <strong id="selectionCount" aria-live="polite">0 seleccionados</strong>
@@ -88,7 +88,7 @@ require __DIR__ . '/app/layout/header.php';
                 <button type="button" class="btn secondary" id="selectAll">Todos los resultados</button>
                 <button type="button" class="btn secondary" id="clearSelection">Quitar selección</button>
             </div>
-            <div class="table-wrap"><table><thead><tr><th>Seleccionar</th><th>Cliente</th><th><?= $isInvoice ? 'Factura / importe' : 'Código / plan' ?></th><th>Email</th><th>WhatsApp</th></tr></thead><tbody id="recipientRows"></tbody></table></div>
+            <div class="table-wrap"><table data-xlsx="native"><thead><tr><th>Seleccionar</th><th>Cliente</th><th><?= $isInvoice ? 'Factura / importe' : 'Código / plan' ?></th><th>Email</th><th>WhatsApp</th></tr></thead><tbody id="recipientRows"></tbody></table></div>
             <div class="pagination"><button type="button" class="btn secondary" id="previousPage">Anterior</button><span id="pageInfo" role="status"></span><button type="button" class="btn secondary" id="nextPage">Siguiente</button></div>
             <?php if (!$isInvoice): ?><details class="disclosure manual-recipients" id="manualRecipients" data-email-field data-client-field><summary>Agregar emails fuera de la lista</summary><div class="field"><label for="manual_emails">Emails adicionales</label><textarea id="manual_emails" name="manual_emails" rows="2" placeholder="Separalos con coma, espacio o salto de línea."></textarea><span class="hint">También podés enviar solo a estas direcciones.</span></div></details><?php endif; ?>
             <div class="actions compose-footer"><button type="button" data-step="2">Continuar al mensaje →</button></div>

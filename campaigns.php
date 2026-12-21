@@ -81,6 +81,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 try {
     Schema::ensure();
+    if (in_array(query_string('export'), ['email','whatsapp'], true)) {
+
+        $wa = query_string('export') === 'whatsapp';
+        $records = $wa ? WhatsAppRepository::batches(WhatsAppRepository::SOURCE_CAMPAIGN, $status, $limit, true)
+            : QueueRepository::campaigns($status, $limit, true);
+        XlsxExport::batches('campanas-'.($wa?'whatsapp':'email'), $records, false, $wa);
+    }
     $campaigns = QueueRepository::campaigns($status, $limit);
     $whatsAppCampaigns = WhatsAppRepository::batches(WhatsAppRepository::SOURCE_CAMPAIGN, $status, $limit);
     $counts = QueueRepository::campaignStatusCounts();
@@ -132,7 +139,7 @@ require __DIR__ . '/app/layout/header.php';
     <p class="hint"><?= e((string) count($campaigns)) ?> campanas mostradas.</p>
 
     <div class="table-wrap">
-        <table>
+        <table data-export="email">
             <thead>
             <tr>
                 <th>ID</th>
@@ -241,7 +248,7 @@ require __DIR__ . '/app/layout/header.php';
         <a class="btn small secondary" href="queue.php?type=campaigns&channel=whatsapp" data-wait>Ver cola WhatsApp</a>
     </div>
     <div class="table-wrap">
-        <table>
+        <table data-export="whatsapp">
             <thead><tr><th>ID</th><th>Creada</th><th>Campaña</th><th>Plantilla</th><th>Estado</th><th>Progreso</th><th>Acciones</th></tr></thead>
             <tbody>
             <?php foreach ($whatsAppCampaigns as $campaign): ?>

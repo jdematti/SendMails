@@ -205,10 +205,10 @@ final class PurgeRepository
         return $deleted;
     }
 
-    public static function recent(): array
+    public static function recent(bool $all=false): array
     {
         self::requireAdmin();
-        $stmt = self::statement("SELECT TOP 5 setting_value FROM dbo.SendMail_Settings WHERE setting_key LIKE 'purge[_]receipt:%' ORDER BY updated_at DESC");
+        $stmt = self::statement("SELECT ".($all?"":"TOP 5 ")."setting_value FROM dbo.SendMail_Settings WHERE setting_key LIKE 'purge[_]receipt:%' ORDER BY updated_at DESC");
         return array_map(static fn(string $json): array => json_decode($json,true,512,JSON_THROW_ON_ERROR), $stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 }

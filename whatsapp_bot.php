@@ -137,7 +137,10 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
 $labels=['pending'=>'En cola','incident'=>'Incidencias','human'=>'Derivaciones','proof'=>'Comprobantes','pdf'=>'PDF enviados','sent'=>'Respuestas','failed'=>'Errores','skipped'=>'Omitidos'];
 $stats=BotRuntime::sql('SELECT status,COUNT(*) total FROM dbo.SendMail_BotQueue WHERE branch_id=? AND created>=DATEADD(day,-30,SYSDATETIME()) GROUP BY status',[$b])->fetchAll(PDO::FETCH_KEY_PAIR);
 $filter=query_string('filter');
-$jobs=BotRuntime::sql("SELECT TOP 100 id,phone,line,invoice,status,note,created FROM dbo.SendMail_BotQueue WHERE branch_id=? AND status IN ('proof','incident','human','failed') AND (?='' OR status=?) ORDER BY id DESC",[$b,$filter,$filter])->fetchAll(PDO::FETCH_ASSOC);
+$exportJobs=query_string('export')==='jobs';
+$jobs=BotRuntime::sql("SELECT ".($exportJobs?'':'TOP 100 ')."id,phone,line,invoice,status,note,created FROM dbo.SendMail_BotQueue WHERE branch_id=? AND status IN ('proof','incident','human','failed') AND (?='' OR status=?) ORDER BY id DESC",[$b,$filter,$filter]);
+if ($exportJobs) XlsxExport::columns('seguimiento-bot',['id'=>'N.º','created'=>'Fecha','line'=>'Línea','status'=>'Estado','note'=>'Motivo','invoice'=>'Factura','phone'=>'Chat'],$jobs);
+$jobs=$jobs->fetchAll(PDO::FETCH_ASSOC);
 $hidden=csrf_field().'<input type="hidden" name="branch" value="'.$b.'">';
 require __DIR__.'/app/layout/header.php';
 ?>
@@ -172,7 +175,7 @@ require __DIR__.'/app/layout/header.php';
 <section class="card" style="overflow:auto"><h2>Seguimiento · últimos 100 registros</h2>
 <p>Abrí el chat para revisar el mensaje y su adjunto. Al cerrar la conversación, el próximo mensaje iniciará una nueva sesión.</p>
 <nav><a href="?">Todos</a><?php foreach(['proof','human','incident','failed'] as $k): ?><a href="?filter=<?= $k ?>"><?= e($labels[$k]) ?></a><?php endforeach ?></nav>
-<table><thead><tr><th>N.º</th><th>Fecha</th><th>Línea</th><th>Motivo</th><th>Chat</th></tr></thead><tbody>
+<table data-export="jobs"><thead><tr><th>N.º</th><th>Fecha</th><th>Línea</th><th>Motivo</th><th>Chat</th></tr></thead><tbody>
 <?php foreach($jobs as $job): ?><tr><td><?= (int)$job['id'] ?></td><td><?= e($job['created']) ?></td><td><?= e($job['line']??'—') ?></td><td><?= e($job['note']??'') ?></td><td><a href="whatsapp_inbox.php#<?= $b ?>-<?= e($job['phone']) ?>"><?= e($job['phone']) ?></a></td></tr><?php endforeach ?>
 </tbody></table><?php if (!$jobs): ?><p>Sin registros para este filtro.</p><?php endif ?></section></div>
 <?php require __DIR__.'/app/layout/footer.php'; ?>

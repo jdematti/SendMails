@@ -584,10 +584,12 @@ final class WhatsAppRepository
         return $stmt->fetchAll();
     }
 
-    public static function batches(string $sourceType, string $status = '', int $limit = 100): array
+    public static function batches(string $sourceType, string $status = '', int $limit = 100, bool $export = false): array|PDOStatement
     {
         self::assertSourceType($sourceType);
         $limit = max(1, min($limit, 500));
+        $top = $export ? '' : "TOP $limit ";
+        $order = $export ? '' : 'ORDER BY b.created_at DESC,b.id DESC';
         $where = ['b.source_type = :source_type'];
         $params = [':source_type' => $sourceType];
         if ($status !== '') {
@@ -601,9 +603,9 @@ final class WhatsAppRepository
         }
         $stmt = Database::pdo()->prepare(
             "WITH selected_batches AS (
-                SELECT TOP $limit b.id FROM dbo.SendMail_WhatsAppBatches b
+                SELECT {$top}b.id FROM dbo.SendMail_WhatsAppBatches b
                 INNER JOIN dbo.SendMail_WhatsAppTemplates t ON t.id=b.template_id
-                WHERE " . implode(' AND ', $where) . " ORDER BY b.created_at DESC,b.id DESC)
+                WHERE " . implode(' AND ', $where) . " $order)
              SELECT b.id, b.branch_id, b.source_type, b.template_id, b.name, b.status,
                     b.total_queued, b.total_sent, b.total_failed, b.total_delivered, b.total_read,
                     b.created_at, b.started_at, b.completed_at, t.name AS template_name, t.language,
@@ -622,7 +624,7 @@ final class WhatsAppRepository
              ORDER BY b.created_at DESC, b.id DESC"
         );
         $stmt->execute($params);
-        return $stmt->fetchAll();
+        return $export ? $stmt : $stmt->fetchAll();
     }
 
     public static function pauseBatch(int $batchId): void

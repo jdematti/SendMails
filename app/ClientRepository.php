@@ -23,9 +23,40 @@ final class ClientRepository
     {
         $limit = in_array($limit, [20, 50, 100], true) ? $limit : 20;
         $fetchLimit = ($subscription !== '' || $delivery !== '') ? max(500, $limit * 10) : $limit;
+        $stmt = self::searchStatement($term, $plan, $fetchLimit);
+        $rows = self::filterByCentralStatus($stmt->fetchAll(), $subscription, $delivery);
+        return array_slice($rows, 0, $limit);
+    }
+
+    public static function export(string $term, string $subscription, string $delivery): never
+    {
+        $stmt = self::searchStatement($term, '', null);
+        $records = (static function () use ($stmt,$subscription,$delivery): Generator {
+            do {
+                $chunk = [];
+                while (count($chunk)<500 && ($row=$stmt->fetch(PDO::FETCH_ASSOC))) $chunk[]=$row;
+                if (!$chunk) break;
+                $emails=array_column($chunk,'email');
+                $unsubscribed=UnsubscribeRepository::statusByEmail($emails);
+                $excluded=EmailExclusionRepository::statusByEmail($emails);
+                foreach (self::filterByCentralStatus($chunk,$subscription,$delivery,$unsubscribed,$excluded) as $row) {
+                    $email=UnsubscribeRepository::normalizeEmail((string)$row['email']);
+                    $row['subscription']=$email===''?'Sin email':(!empty($unsubscribed[$email])?'Dado de baja':'Suscrito');
+                    $row['delivery']=$email===''?'Sin email':(!empty($excluded[$email])?'Excluido':'Habilitado');
+                    yield $row;
+                }
+            } while (count($chunk)===500);
+        })();
+        XlsxExport::columns('clientes',['codigo_cliente'=>'Código','razon_social'=>'Razón social','plan_contratado'=>'Plan',
+            'email'=>'Email','subscription'=>'Suscripción','delivery'=>'Envíos','telefono_movil'=>'Celular',
+            'localidad'=>'Localidad','provincia'=>'Provincia'],$records);
+    }
+
+    private static function searchStatement(string $term,string $plan,?int $fetchLimit): PDOStatement
+    {
         $select = self::selectSql();
         $map = self::columnMap();
-        $sql = 'SELECT TOP ' . $fetchLimit . ' ' . $select . ' FROM ' . self::sourceSql() . ' src';
+        $sql = 'SELECT ' . ($fetchLimit===null?'':"TOP $fetchLimit ") . $select . ' FROM ' . self::sourceSql() . ' src';
         $params = [];
         $where = [];
 
@@ -61,11 +92,10 @@ final class ClientRepository
         $sql .= ' ORDER BY razon_social, codigo_cliente';
         $stmt = self::pdo()->prepare($sql);
         $stmt->execute($params);
-        $rows = self::filterByCentralStatus($stmt->fetchAll(), $subscription, $delivery);
-        return array_slice($rows, 0, $limit);
+        return $stmt;
     }
 
-    public static function page(string $term, array $plans, int $page = 1, bool $idsOnly = false, bool $orderedIds = true): array
+    public static function page(string $term, array $plans, int $page = 1, bool $idsOnly = false, bool $orderedIds = true, bool $export = false): array|PDOStatement
     {
         $select = self::selectSql(true);
         $sql = 'WITH clients AS (SELECT ' . $select . ' FROM ' . self::sourceSql() . ') ';
@@ -87,6 +117,11 @@ final class ClientRepository
             $where[] = 'plan_contratado IN (' . implode(',', $keys) . ')';
         }
         $criteria = ' FROM clients WHERE ' . implode(' AND ', $where);
+        if ($export) {
+            $stmt=self::pdo()->prepare($sql.'SELECT *'.$criteria.' ORDER BY razon_social, codigo_cliente, oid');
+            $stmt->execute($params);
+            return $stmt;
+        }
         if ($idsOnly) {
             // Selecting a set does not require sorting every matching client.
             $sql .= 'SELECT oid' . $criteria;
@@ -489,15 +524,15 @@ final class ClientRepository
         return BranchRepository::pdo();
     }
 
-    private static function filterByCentralStatus(array $rows, string $subscription, string $delivery): array
+    private static function filterByCentralStatus(array $rows, string $subscription, string $delivery, ?array $subscriptionStatus=null, ?array $exclusionStatus=null): array
     {
         if ($subscription === '' && $delivery === '') {
             return $rows;
         }
 
         $emails = array_column($rows, 'email');
-        $subscriptionStatus = $subscription !== '' ? UnsubscribeRepository::statusByEmail($emails) : [];
-        $exclusionStatus = $delivery !== '' ? EmailExclusionRepository::statusByEmail($emails) : [];
+        $subscriptionStatus ??= $subscription !== '' ? UnsubscribeRepository::statusByEmail($emails) : [];
+        $exclusionStatus ??= $delivery !== '' ? EmailExclusionRepository::statusByEmail($emails) : [];
 
         return array_values(array_filter($rows, static function (array $row) use ($subscription, $delivery, $subscriptionStatus, $exclusionStatus): bool {
             $email = UnsubscribeRepository::normalizeEmail((string) ($row['email'] ?? ''));

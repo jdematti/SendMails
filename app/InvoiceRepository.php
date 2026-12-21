@@ -676,10 +676,12 @@ final class InvoiceRepository
         return $counts;
     }
 
-    public static function invoiceBatches(string $status = '', int $limit = 50): array
+    public static function invoiceBatches(string $status = '', int $limit = 50, bool $export = false): array|PDOStatement
     {
         Schema::ensure();
         $limit = max(1, min($limit, 200));
+        $top = $export ? '' : "TOP $limit ";
+        $order = $export ? '' : 'ORDER BY b.created_at DESC,b.id DESC';
         $params = [];
         $where = [];
         if ($status !== '') {
@@ -695,9 +697,9 @@ final class InvoiceRepository
 
         $stmt = Database::pdo()->prepare(
             "WITH selected_batches AS (
-                SELECT TOP $limit b.id FROM dbo.SendMail_InvoiceBatches b
+                SELECT {$top}b.id FROM dbo.SendMail_InvoiceBatches b
                 INNER JOIN dbo.SendMail_InvoiceTemplates t ON t.id=b.template_id
-                $whereSql ORDER BY b.created_at DESC,b.id DESC)
+                $whereSql $order)
              SELECT
                 b.id,
                 b.name,
@@ -739,7 +741,7 @@ final class InvoiceRepository
              ORDER BY b.created_at DESC, b.id DESC"
         );
         $stmt->execute($params);
-        return $stmt->fetchAll();
+        return $export ? $stmt : $stmt->fetchAll();
     }
 
     public static function pauseInvoiceBatch(int $batchId): void

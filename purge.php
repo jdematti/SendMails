@@ -30,6 +30,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = $e->getMessage(); $preview = null;
     }
 }
+if (query_string('export')==='receipts') {
+    $rows=(static function () {
+        foreach (PurgeRepository::recent(true) as $r)
+            yield [$r['at'],$r['user_name'],$r['totals']['batches'],$r['totals']['recipients'],$r['totals']['records']];
+    })();
+    XlsxExport::download('purgas',['Fecha','Administrador','Lotes','Destinatarios','Registros'],$rows);
+}
 $branches = BranchRepository::all();
 $recent = []; $receiptError = '';
 try { $recent = PurgeRepository::recent(); } catch (Throwable $e) {
@@ -68,7 +75,7 @@ require __DIR__ . '/app/layout/header.php';
 <?php endif; ?>
 <section class="card"><h2>Últimas purgas</h2>
 <?php if ($receiptError): ?><div class="alert error" role="alert"><?= e($receiptError) ?></div><?php endif; ?>
-<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Administrador</th><th>Lotes</th><th>Destinatarios</th><th>Registros</th></tr></thead><tbody>
+<div class="table-wrap"><table data-export="receipts"><thead><tr><th>Fecha</th><th>Administrador</th><th>Lotes</th><th>Destinatarios</th><th>Registros</th></tr></thead><tbody>
 <?php foreach ($recent as $receipt): ?><tr><td><?= e(format_datetime($receipt['at'])) ?></td><td><?= e($receipt['user_name']) ?></td><td><?= (int)$receipt['totals']['batches'] ?></td><td><?= (int)$receipt['totals']['recipients'] ?></td><td><?= (int)$receipt['totals']['records'] ?></td></tr><?php endforeach; ?>
 <?php if (!$recent && !$receiptError): ?><tr><td colspan="5">Todavía no se realizaron purgas.</td></tr><?php endif; ?></tbody></table></div></section>
 <script src="assets/js/purge.js" defer></script>

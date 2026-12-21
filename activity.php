@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__ . '/app/bootstrap.php';
 $filters = ActivityRepository::filters($_GET);
 $canExportInvoices = Auth::can('invoice.export');
+if (query_string('export') === 'batches') ActivityRepository::exportBatches($filters);
 if (query_string('export') === 'xlsx') {
     if (!$canExportInvoices && $filters['kind'] !== 'campaign') {
         http_response_code(403);
@@ -59,7 +60,7 @@ if (!$fragment) {
 <?php require __DIR__ . '/app/layout/activity_metrics.php'; ?>
 <?php if (($summary['attention'] ?? 0) || (($summary['sending'] ?? 0) && empty($worker['healthy']))): ?><div class="alert warning">Hay envíos cuyo resultado necesita revisión. Abrí su detalle antes de reenviarlos: podrían haber sido entregados.</div><?php endif; ?>
 <?php if (!$showRecipients || $filters['batch_id']): ?>
-<section class="card"><div class="section-heading"><h2><?= $filters['batch_id'] ? 'Resumen del envío' : 'Envíos recientes' ?></h2><?php if (!$showRecipients): ?><a href="?<?= e(http_build_query($viewQuery + ['recipients'=>'1'])) ?>">Ver todos los destinatarios →</a><?php endif; ?></div><div class="table-wrap bounded-table" tabindex="0" aria-label="Envíos recientes" data-scroll-key="batches"><table>
+<section class="card"><div class="section-heading"><h2><?= $filters['batch_id'] ? 'Resumen del envío' : 'Envíos recientes' ?></h2><?php if (!$showRecipients): ?><a href="?<?= e(http_build_query($viewQuery + ['recipients'=>'1'])) ?>">Ver todos los destinatarios →</a><?php endif; ?></div><div class="table-wrap bounded-table" tabindex="0" aria-label="Envíos recientes" data-scroll-key="batches"><table data-export="batches">
     <thead><tr><th>Envío</th><th>Canal</th><th>Progreso</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
     <?php foreach ($batches as $batch): ?>
         <tr><td><a href="activity.php?<?= e(http_build_query(['kind'=>$batch['kind'],'channel'=>$batch['channel'],'batch_id'=>$batch['batch_id']])) ?>"><?= e($batch['name']) ?></a></td>
@@ -77,7 +78,7 @@ if (!$fragment) {
     </tbody></table></div><?php if (count($batches) === 100 && !$filters['batch_id']): ?><p class="hint">Se muestran los 100 envíos más recientes. Usá los filtros o las opciones de administración para consultar más historial.</p><?php endif; ?></section>
 <?php endif; ?>
 <?php if ($showRecipients): ?>
-<section class="card" id="recipientResults"><div class="section-heading"><h2>Destinatarios y resultados</h2><span class="hint"><?= e(number_format($result['total'],0,',','.')) ?> resultados</span></div><div class="table-wrap bounded-table recipient-results" tabindex="0" aria-label="Destinatarios y resultados" data-scroll-key="recipients"><table>
+<section class="card" id="recipientResults"><div class="section-heading"><h2>Destinatarios y resultados</h2><span class="hint"><?= e(number_format($result['total'],0,',','.')) ?> resultados</span></div><div class="table-wrap bounded-table recipient-results" tabindex="0" aria-label="Destinatarios y resultados" data-scroll-key="recipients"><table data-xlsx="native">
     <thead><tr><th>Cliente</th><th>Destino</th><th>Envío</th><th>Programado</th><th>Resultado</th></tr></thead><tbody>
     <?php foreach ($result['rows'] as $row): ?><tr><td><?= e($row['client_name']) ?></td><td><?= e($row['recipient']) ?><br><small><?= $row['channel']==='email' ? 'Email' : 'WhatsApp' ?></small></td>
         <td><?= e($row['name']) ?></td><td><?= e(format_datetime($row['scheduled_at'])) ?></td><td><?= e(ActivityRepository::label($row['status'])) ?><?= $row['is_test'] ? ' · PRUEBA' : '' ?>

@@ -33,6 +33,16 @@ try {
             if($kind!=='campaign') throw new RuntimeException('Disponible solo para campañas.');
             $result=['meta_edit'=>WhatsAppTemplateEdit::check($input['whatsapp_edit_id']?:WhatsAppTemplateEdit::latest($input['whatsapp_template_id']))];
             break;
+        case 'xlsx':
+            if ($kind!=='campaign' || (int)($request['branch']??0)!==(int)BranchRepository::currentId())
+                throw new RuntimeException('Revisá la sucursal seleccionada.');
+            if ($input['recipient_source']==='prospects') {
+                XlsxExport::columns('destinatarios',['id'=>'ID','name'=>'Contacto','tags'=>'Etiquetas','email'=>'Email','phone'=>'WhatsApp'],
+                    ProspectRepository::page($input['q'],$input['tag'],1,false,true,$input['channel'],true));
+            }
+            XlsxExport::columns('destinatarios',['codigo_cliente'=>'Código','razon_social'=>'Cliente',
+                'plan_contratado'=>'Plan','email'=>'Email','telefono_movil'=>'WhatsApp'],
+                ClientRepository::page($input['q'],$input['plans'],export:true));
         case 'search': $result = ComposeService::search($kind, $input, max(1, (int) ($request['page'] ?? 1))); break;
         case 'select_all': $result = ['ids' => ComposeService::search($kind, $input, 1, true)]; break;
         case 'load':

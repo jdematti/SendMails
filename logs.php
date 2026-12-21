@@ -73,7 +73,7 @@ require __DIR__ . '/app/layout/header.php';
     <p class="hint"><?= e((string) count($logs)) ?> registros mostrados.</p>
 
     <div class="table-wrap">
-        <table>
+        <table data-xlsx="native">
             <thead>
             <tr>
                 <th>Fecha</th>

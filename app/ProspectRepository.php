@@ -67,7 +67,7 @@ final class ProspectRepository
         $s=Database::pdo()->prepare('INSERT dbo.SendMail_Prospects(name,email,phone,tags,origin,notes,allow_email,allow_whatsapp,is_active,updated_by,created_by,branch_id) OUTPUT INSERTED.id VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
         $s->execute(array_merge($args,[$actor,$branch])); return (int)$s->fetchColumn();
     }
-    public static function page(string $term='',string $tag='',int $page=1,bool $idsOnly=false,bool $activeOnly=false,string $channel=''): array
+    public static function page(string $term='',string $tag='',int $page=1,bool $idsOnly=false,bool $activeOnly=false,string $channel='',bool $export=false): array|PDOStatement
     {
         Auth::requirePermission('prospects.view'); $args=[self::branch()]; $where=['branch_id=?'];
         if($activeOnly) $where[]='is_active=1';
@@ -77,6 +77,11 @@ final class ProspectRepository
         if($term!=='') { $where[]='(name LIKE ? OR email LIKE ? OR phone LIKE ? OR origin LIKE ?)'; for($i=0;$i<4;$i++) $args[]='%'.mb_substr($term,0,150).'%'; }
         if($tag!=='') { $where[]='tags LIKE ?'; $args[]='%'.mb_substr($tag,0,150).'%'; }
         $criteria=' FROM dbo.SendMail_Prospects WHERE '.implode(' AND ',$where); $pdo=Database::pdo();
+        if ($export) {
+            $s=$pdo->prepare('SELECT id,name,email,phone,tags,origin,is_active,allow_email,allow_whatsapp'.$criteria.' ORDER BY name,id');
+            $s->execute($args);
+            return $s;
+        }
         if($idsOnly) { $s=$pdo->prepare('SELECT TOP (20001) id'.$criteria.' ORDER BY id'); $s->execute($args); $ids=$s->fetchAll(PDO::FETCH_COLUMN); if(count($ids)>20000) throw new RuntimeException('La selección supera 20.000 contactos. Usá filtros.'); return array_map(static fn($id)=>'prospect:'.$id,$ids); }
         $s=$pdo->prepare('SELECT COUNT(*)'.$criteria); $s->execute($args); $total=(int)$s->fetchColumn(); $page=max(1,$page);
         $start=($page-1)*50;

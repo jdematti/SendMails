@@ -360,10 +360,12 @@ final class QueueRepository
         return $counts;
     }
 
-    public static function campaigns(string $status = '', int $limit = 50): array
+    public static function campaigns(string $status = '', int $limit = 50, bool $export = false): array|PDOStatement
     {
         Schema::ensure();
         $limit = max(1, min($limit, 200));
+        $top = $export ? '' : "TOP $limit ";
+        $order = $export ? '' : 'ORDER BY c.created_at DESC,c.id DESC';
         $params = [];
         $where = [];
         if ($status !== '') {
@@ -379,9 +381,9 @@ final class QueueRepository
 
         $stmt = Database::pdo()->prepare(
             "WITH selected_batches AS (
-                SELECT TOP $limit c.id FROM dbo.SendMail_Campaigns c
+                SELECT {$top}c.id FROM dbo.SendMail_Campaigns c
                 INNER JOIN dbo.SendMail_Templates t ON t.id=c.template_id AND t.branch_id=c.branch_id
-                $whereSql ORDER BY c.created_at DESC,c.id DESC)
+                $whereSql $order)
              SELECT
                 c.id,
                 c.name,
@@ -423,7 +425,7 @@ final class QueueRepository
              ORDER BY c.created_at DESC, c.id DESC"
         );
         $stmt->execute($params);
-        return $stmt->fetchAll();
+        return $export ? $stmt : $stmt->fetchAll();
     }
 
     public static function pauseCampaign(int $campaignId): void

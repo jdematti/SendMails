@@ -46,6 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 try {
     Schema::ensure();
+    if (query_string('export')==='xlsx') ClientRepository::export($term,$subscription,$delivery);
     $clients = ClientRepository::search($term, $limit, '', $subscription, $delivery);
     $subscriptionStatus = UnsubscribeRepository::statusByEmail(array_column($clients, 'email'));
     $exclusionStatus = EmailExclusionRepository::statusByEmail(array_column($clients, 'email'));
@@ -98,7 +99,7 @@ require __DIR__ . '/app/layout/header.php';
         <p class="hint"><?= e((string) count($clients)) ?> registros mostrados.</p>
 
         <div class="table-wrap">
-            <table>
+            <table data-export="xlsx">
                 <thead>
                 <tr>
                     <th>Codigo</th>

@@ -81,6 +81,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 try {
     Schema::ensure();
+    if (in_array(query_string('export'), ['email','whatsapp'], true)) {
+        Auth::requirePermission('invoice.export');
+        $wa = query_string('export') === 'whatsapp';
+        $records = $wa ? WhatsAppRepository::batches(WhatsAppRepository::SOURCE_INVOICE, $status, $limit, true)
+            : InvoiceRepository::invoiceBatches($status, $limit, true);
+        XlsxExport::batches('facturas-'.($wa?'whatsapp':'email'), $records, true, $wa);
+    }
     $batches = InvoiceRepository::invoiceBatches($status, $limit);
     $whatsAppBatches = WhatsAppRepository::batches(WhatsAppRepository::SOURCE_INVOICE, $status, $limit);
     $counts = InvoiceRepository::invoiceBatchStatusCounts();
@@ -132,7 +139,7 @@ require __DIR__ . '/app/layout/header.php';
     <p class="hint"><?= e((string) count($batches)) ?> envios mostrados.</p>
 
     <div class="table-wrap">
-        <table>
+        <table data-export="email">
             <thead>
             <tr>
                 <th>ID</th>
@@ -239,7 +246,7 @@ require __DIR__ . '/app/layout/header.php';
         <a class="btn small secondary" href="queue.php?type=invoices&channel=whatsapp" data-wait>Ver cola WhatsApp</a>
     </div>
     <div class="table-wrap">
-        <table>
+        <table data-export="whatsapp">
             <thead><tr><th>ID</th><th>Creado</th><th>Envio</th><th>Plantilla</th><th>Estado</th><th>Progreso</th><th>Acciones</th></tr></thead>
             <tbody>
             <?php foreach ($whatsAppBatches as $batch): ?>

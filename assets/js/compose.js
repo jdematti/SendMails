@@ -230,9 +230,24 @@
         if (form.elements.include_sent) form.elements.include_sent.checked = false;
         changed(); await search(1);
     });
+    $('exportCampaign')?.addEventListener('click', () => run(async () => {
+        const {q,plans,tag,channel,recipient_source} = input();
+        const response = await fetch('compose_api.php', {method:'POST', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({action:'xlsx',kind:'campaign',csrf_token:config.csrf,branch:config.branch,input:{q,plans,tag,channel,recipient_source}})});
+        if (!response.ok || !response.headers.get('Content-Type')?.includes('spreadsheetml'))
+            throw new Error('No se pudo exportar. Revisá la sucursal y los filtros.');
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(await response.blob());
+        link.download='destinatarios.xlsx';
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    }));
     $('exportInvoices')?.addEventListener('click', () => {
-        const data = input(), query = new URLSearchParams({...data, venc: data.due_date, name: data.client_name, include_sent: data.include_sent ? '1' : '0', limit: '0'});
-        query.delete('ids'); location.href = 'invoice_export.php?' + query;
+        const {due_date,client_name,include_sent,snb,email,phone,channel,template_id,status,invoice_scope}=input();
+        const query = new URLSearchParams({venc:due_date, name:client_name || '', include_sent:include_sent?'1':'0',
+            snb:snb || '',email:email || '',phone:phone || '',channel,template_id:template_id || '0',
+            status:status || '',invoice_scope:invoice_scope || 'reminder',limit:'0'});
+        location.href = 'invoice_export.php?' + query;
     });
     form.addEventListener('submit', event => { event.preventDefault(); run(() => search(1)); });
     form.addEventListener('input', changed);
