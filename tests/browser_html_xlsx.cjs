@@ -31,13 +31,22 @@ const path = require('node:path');
         assert.equal(await page.inputValue('#html_body'), html);
 
         for (const [url, selector] of [
+            ['/send.php', '#exportCampaign'],
+            ['/clients.php?limit=20', 'button:has-text("Exportar todo a XLSX")'],
+            ['/prospects.php', 'button:has-text("Exportar todo a XLSX")'],
+            ['/campaigns.php?limit=20', 'button:has-text("Exportar todo a XLSX")'],
+            ['/invoice_sends.php?limit=20', 'button:has-text("Exportar todo a XLSX")'],
+            ['/invoice_sends.php?limit=20', '[data-export-button="whatsapp"]'],
+            ['/activity.php?kind=campaign', 'button:has-text("Exportar todo a XLSX")'],
             ['/templates.php', 'button:has-text("XLSX")'],
             ['/activity.php?recipients=1', 'a[href*="export=xlsx"]'],
             ['/activity.php?kind=campaign&channel=email&status=failed', 'a[href*="export=xlsx"]'],
             ['/logs.php?email=qa', 'a[href*="export=xlsx"]'],
         ]) {
             await page.goto(url);
-            const expected = url.startsWith('/activity') ?
+            assert.doesNotMatch(await page.locator('main').innerText(),/Â· filas visibles/);
+            if (url==='/send.php') await page.waitForFunction(()=>document.querySelector('#pageInfo')?.textContent.includes('4.000'));
+            const expected = url.startsWith('/send.php') ? 4000 : url.startsWith('/activity') && selector.startsWith('a') ?
                 Number((await page.locator('#recipientResults .section-heading .hint').innerText()).replace(/\D/g,'')) :
                 url.startsWith('/templates') ? await page.locator('table tbody tr').count() : -1;
             const [download] = await Promise.all([page.waitForEvent('download'), page.locator(selector).first().click()]);
@@ -58,6 +67,7 @@ const path = require('node:path');
                 if (!$filter || !$freeze || !$rows || libxml_get_errors()) exit(1);
                 echo $rows-1;`;
             const rows = Number(execFileSync('php', ['-r', check, await download.path()], {cwd:path.resolve(__dirname,'..')}));
+            if (url.startsWith('/clients.php')) assert.ok(rows > 20,'Debe exportar más que el límite de pantalla');
             if (expected >= 0) assert.equal(rows, expected);
             console.log(url, rows);
         }
