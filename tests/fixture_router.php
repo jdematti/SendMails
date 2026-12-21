@@ -19,6 +19,12 @@ if (in_array($_POST['action'] ?? '', ['send_preview','send_test','sync','sync_te
 }
 $_SERVER['SCRIPT_NAME'] = '/' . $page;
 define('SENDMAILS_LOCAL_FIXTURE', true);
+if ($page==='whatsapp_webhook.php') {
+    final class WhatsAppBusinessService {
+        public static function sendInboxReply($cfg,$phone,$text): string { return 'local-reply'; }
+        public static function sendInboxMessage($cfg,$phone,$type,$payload): string { return 'local-interactive'; }
+    }
+}
 require __DIR__ . '/test_bootstrap.php';
 Schema::ensure();
 if (defined('SENDMAILS_TEST_REAL_AUTH')) {

@@ -63,6 +63,7 @@ if ($expected === '' || $signature === '' || !hash_equals($expected, $signature)
 
 $branchId = (int) ($config['branch_id'] ?? 0);
 $timezone = new DateTimeZone(date_default_timezone_get());
+$chats = [];
 
 foreach (($payload['entry'] ?? []) as $payloadEntry) {
     if (!is_array($payloadEntry)) {
@@ -137,9 +138,33 @@ foreach (($payload['entry'] ?? []) as $payloadEntry) {
                 if ($botEnabled) BotRuntime::reset($branchId,$from);
             } elseif ($botEnabled && $receiver === (string)($config['phone_number_id']??'')) {
                 BotRuntime::enqueue($branchId,$from,$message,$receiver);
+                $chats[$branchId.':'.$from]=[$branchId,$from];
             }
         }
     }
 }
 
-echo 'EVENT_RECEIVED';
+if (!$chats) {
+    echo 'EVENT_RECEIVED';
+    return;
+}
+ignore_user_abort(true);
+if (session_status()===PHP_SESSION_ACTIVE) session_write_close();
+$ack='EVENT_RECEIVED';
+if (function_exists('apache_setenv')) apache_setenv('no-gzip','1');
+header('Content-Length: '.strlen($ack));
+header('Connection: close');
+echo $ack;
+if (function_exists('fastcgi_finish_request')) {
+    fastcgi_finish_request();
+} else {
+    while (ob_get_level()>0 && @ob_end_flush()) {}
+    flush();
+}
+foreach ($chats as [$branchId,$phone]) {
+    try {
+        BotRuntime::dispatch($branchId,$phone);
+    } catch (Throwable $error) {
+        error_log('WhatsApp bot branch '.$branchId.' dispatch failed: '.get_class($error));
+    }
+}

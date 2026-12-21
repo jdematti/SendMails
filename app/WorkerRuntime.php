@@ -182,7 +182,9 @@ final class WorkerRuntime
 
     public static function flagInterrupted(): void
     {
-        Database::pdo()->exec("UPDATE dbo.SendMail_BotQueue SET status='failed',payload=NULL,note='Verificar entrega interrumpida' WHERE status='running'");
+        // The worker lock does not cover live HTTP requests. Webhook inputs expire after 15 minutes.
+        Database::pdo()->exec("UPDATE dbo.SendMail_BotQueue SET status='failed',payload=NULL,note='Verificar entrega interrumpida'
+            WHERE status='running' AND (ISNULL(note,'')<>'webhook' OR created<DATEADD(minute,-20,SYSDATETIME()))");
         // The exclusive worker lock proves these claims belong to a previous run.
         foreach (['Queue','InvoiceQueue','WhatsAppQueue'] as $suffix) {
             Database::pdo()->exec("UPDATE dbo.SendMail_$suffix SET last_error='Proceso anterior interrumpido. Verificar resultado antes de reenviar.'

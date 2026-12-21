@@ -120,15 +120,33 @@ final class BotRuntime
         return $path;
     }
 
-    public static function process(int $b): ?array
+    public static function dispatch(int $b,string $phone): void
     {
-        $job=self::sql("SELECT TOP 1 * FROM dbo.SendMail_BotQueue WHERE branch_id=? AND status='pending' ORDER BY id",[$b])->fetch(PDO::FETCH_ASSOC);
+        if (empty(BranchRepository::find($b)['is_active'])) return;
+        $deadline=microtime(true)+15;
+        for ($i=0;$i<5 && microtime(true)<$deadline;$i++) {
+            if (is_file(STORAGE_PATH.'/maintenance.flag') || !WorkerControl::read($b)['enabled']) break;
+            $step=self::process($b,$phone);
+            if (!$step || $step['failed']) break;
+        }
+    }
+
+    public static function process(int $b,?string $onlyPhone=null): ?array
+    {
+        $filter=$onlyPhone===null?'':' AND q.phone=?';
+        $job=self::sql("SELECT TOP 1 q.* FROM dbo.SendMail_BotQueue q WHERE q.branch_id=? AND q.status='pending' $filter
+            AND NOT EXISTS (SELECT 1 FROM dbo.SendMail_BotQueue prev WHERE prev.branch_id=q.branch_id
+                AND prev.phone=q.phone AND prev.id<q.id AND prev.status IN ('pending','running'))
+            ORDER BY q.id",$onlyPhone===null?[$b]:[$b,$onlyPhone])->fetch(PDO::FETCH_ASSOC);
         if (!$job) return null;
         $phone=$job['phone'];
         $db=Database::pdo();
         // Reserve before any external I/O. A crash must never replay an uncertain delivery.
-        $claim=self::sql("UPDATE dbo.SendMail_BotQueue SET status='running' WHERE id=? AND status='pending'",[$job['id']]);
-        if (!$claim->rowCount()) return null;
+        $claim=self::sql("UPDATE dbo.SendMail_BotQueue SET status='running',note=? OUTPUT INSERTED.id
+            WHERE id=? AND status='pending'",[$onlyPhone===null?null:'webhook',$job['id']]);
+        $claimed=$claim->fetchColumn();
+        $claim->closeCursor();
+        if (!$claimed) return null;
         $db->beginTransaction();
         $path=null;
         try {

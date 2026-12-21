@@ -5,6 +5,7 @@ final class Settings {
     public static function whatsapp(int $b):array { return ['phone_number_id'=>'demo']; }
 }
 final class BranchRepository {
+    public static function find(int $b):array { return ['is_active'=>$b===1]; }
     public static function pdo(int $b):PDO { return Database::pdo(); }
 }
 final class WhatsAppBusinessService {
@@ -69,6 +70,16 @@ botCheck(str_contains(sendBot('7','',['type'=>'document','document'=>['id'=>'abc
 BotRuntime::enqueue(1,$phone,['id'=>'8','timestamp'=>time()],'demo');
 botCheck(BotRuntime::process(1)['skipped']===1,'Pausa humana');
 BotRuntime::reset(1,$phone);
+$before=count(WhatsAppBusinessService::$messages);
+BotRuntime::enqueue(1,$phone,['id'=>'9','timestamp'=>time(),'text'=>['body'=>'Hola']],'demo');
+BotRuntime::dispatch(1,'5491122222222');
+$revision=WorkerControl::read(1)['revision'];
+WorkerControl::set(1,false,1,$revision);
+BotRuntime::dispatch(1,$phone);
+botCheck(count(WhatsAppBusinessService::$messages)===$before,'Respeta teléfono y pausa');
+WorkerControl::set(1,true,1,$revision+1);
+BotRuntime::dispatch(1,$phone);
+botCheck(count(WhatsAppBusinessService::$messages)===$before+1 && BotRuntime::process(1)===null,'Entrega inmediata sin duplicar en el worker');
 $s=[];
 $bot=new WhatsAppBot($acc,WhatsAppBot::DEFAULTS,'5491122222222',static function($email,$token)use(&$code){$code=$token;});
 $bot->reply($s,'123456');
