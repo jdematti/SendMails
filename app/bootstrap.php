@@ -53,6 +53,7 @@ require_once __DIR__ . '/WorkerControl.php';
 require_once __DIR__ . '/BotRuntime.php';
 require_once __DIR__ . '/WorkerRuntime.php';
 require_once __DIR__ . '/ActivityRepository.php';
+require_once __DIR__ . '/XlsxExport.php';
 require_once __DIR__ . '/PurgeRepository.php';
 
 if (!is_dir(STORAGE_PATH)) {

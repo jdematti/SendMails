@@ -21,6 +21,7 @@ if (!in_array($limit, $allowedLimits, true)) {
 }
 
 try {
+    if (query_string('export') === 'xlsx') QueueRepository::exportLogs($filters);
     $historyStarted = microtime(true);
     $logs = QueueRepository::recentLogs($limit, $filters);
     header(sprintf('Server-Timing: history;dur=%.1f', (microtime(true)-$historyStarted)*1000));
@@ -67,6 +68,7 @@ require __DIR__ . '/app/layout/header.php';
             </div>
         </div>
     </form>
+    <a class="btn secondary" href="logs.php?<?= e(http_build_query($filters + ['export'=>'xlsx'])) ?>">Descargar XLSX · todos los resultados filtrados</a>
 
     <p class="hint"><?= e((string) count($logs)) ?> registros mostrados.</p>
 

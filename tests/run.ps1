@@ -164,6 +164,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Fallo la prueba de errores de purga.' }
         & node (Join-Path $PSScriptRoot 'browser_operations.cjs')
         if ($LASTEXITCODE -ne 0) { throw 'Fallo la prueba de control y purga.' }
+        & node (Join-Path $PSScriptRoot 'browser_html_xlsx.cjs')
+        if ($LASTEXITCODE -ne 0) { throw 'Fallo la prueba de plantillas HTML y exportaciones XLSX.' }
         if ($Smoke) {
             Stop-Process -Id $server.Id -Force
             Run-Php 'smoke_setup.php'

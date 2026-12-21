@@ -19,6 +19,17 @@ final class ActivityRepository
                     q.client_name COLLATE DATABASE_DEFAULT AS client_name, q.$recipient COLLATE DATABASE_DEFAULT AS recipient,
                     q.scheduled_at, q.created_at, q.last_error COLLATE DATABASE_DEFAULT AS last_error, $isTest AS is_test";
             }
+            if ($projection === 'export') {
+                $columns .= ', q.template_id, q.attempts, q.sent_at, ';
+                $columns .= match ($queue) {
+                    'SendMail_InvoiceQueue' => 'q.snb AS code, q.invoice_id, q.amount, q.due_date',
+                    'SendMail_WhatsAppQueue' => "q.client_code AS code, CASE WHEN b.source_type='invoice' THEN q.source_record_id END AS invoice_id, NULL AS amount, NULL AS due_date",
+                    default => 'q.client_code AS code, NULL AS invoice_id, NULL AS amount, NULL AS due_date',
+                };
+                $columns .= $channel === 'whatsapp'
+                    ? ', q.provider_message_id, q.accepted_at, q.delivered_at, q.read_at, q.failed_at'
+                    : ', NULL AS provider_message_id, NULL AS accepted_at, NULL AS delivered_at, NULL AS read_at, NULL AS failed_at';
+            }
             $sql = "SELECT $columns FROM dbo.$queue q
                 INNER JOIN dbo.$batch b ON b.id=q.$batchKey AND b.branch_id=q.branch_id";
             if ($pageOnly) $sql .= " INNER JOIN @activity_page p ON p.id=q.id AND p.branch_id=q.branch_id AND p.kind COLLATE DATABASE_DEFAULT=$kind AND p.channel='$channel'";
@@ -66,6 +77,33 @@ final class ActivityRepository
             if (!empty($filters[$key])) { $parts[] = "$key=:$key"; $params[":$key"] = $filters[$key]; }
         }
         return [implode(' AND ', $parts), $params];
+    }
+
+    public static function exportResults(array $filters): never
+    {
+        [$where, $params] = self::where($filters);
+        $stmt = Database::pdo()->prepare(self::source($filters, 'export') .
+            "SELECT * FROM activity WHERE $where ORDER BY created_at DESC, id DESC, kind, channel");
+        $stmt->execute($params);
+        $rows = (static function () use ($stmt): Generator {
+            while ($r = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                yield [
+                    $r['name'], $r['kind'] === 'invoice' ? 'Factura' : 'Campaña',
+                    $r['channel'] === 'email' ? 'Email' : 'WhatsApp', $r['client_name'], $r['code'],
+                    $r['recipient'], self::label($r['status']), $r['last_error'], (int) $r['attempts'],
+                    $r['created_at'], $r['scheduled_at'], $r['accepted_at'], $r['sent_at'],
+                    $r['delivered_at'], $r['read_at'], $r['failed_at'], $r['is_test'] ? 'Sí' : 'No',
+                    $r['invoice_id'], $r['amount'] === null ? null : (float) $r['amount'], $r['due_date'],
+                    self::label($r['batch_status']), (string) $r['batch_id'], (string) $r['id'],
+                    (string) $r['template_id'], $r['provider_message_id'],
+                ];
+            }
+        })();
+        XlsxExport::download('resultados-envios', [
+            'Envío','Tipo','Canal','Cliente','Código / SNB','Destino','Estado','Último error','Intentos',
+            'Creado','Programado','Aceptado','Enviado','Entregado','Leído','Fallido','Prueba',
+            'ID factura','Importe','Vencimiento','Estado del lote','ID lote','ID cola','ID plantilla','ID mensaje Meta',
+        ], $rows);
     }
 
     public static function page(array $filters, int $page = 1): array

@@ -11,6 +11,8 @@ if (defined('SENDMAILS_TEST_REAL_AUTH')) $allowed = array_merge($allowed, [
     'prospects.php','prospect_edit.php','prospect_import.php','roles.php','users.php','user_edit.php','branches.php','branch_edit.php','config_db.php','unsubscribe.php','whatsapp_webhook.php',
     'queue_process_step.php','invoice_process_step.php',
 ]);
+$allowed[] = 'grid_export.php';
+$allowed[] = 'logs.php';
 $page = ltrim($path, '/');
 if (!in_array($page, $allowed, true)) { http_response_code(404); exit; }
 if (in_array($_POST['action'] ?? '', ['send_preview','send_test','sync','sync_templates','test_connection'], true)

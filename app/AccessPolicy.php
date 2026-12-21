@@ -22,7 +22,7 @@ final class AccessPolicy
             'activity.php'=>'history.view','logs.php'=>'history.view','queue.php'=>'history.view',
             'campaigns.php'=>'campaign.view','invoice_sends.php'=>'invoice.view','invoice_queue.php'=>'invoice.view',
             'invoice_export.php'=>'invoice.export','queue_process_step.php'=>'history.view','invoice_process_step.php'=>'history.view',
-            'worker_control.php'=>'worker.view',
+            'worker_control.php'=>'worker.view','grid_export.php'=>'',
         ];
         return $map[$page]??null;
     }

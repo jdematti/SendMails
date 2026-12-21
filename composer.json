@@ -2,7 +2,8 @@
     "license": "proprietary",
     "require": {
         "phpmailer/phpmailer": "^7.4",
-        "phpoffice/phpspreadsheet": "^5.12"
+        "phpoffice/phpspreadsheet": "^5.12",
+        "openspout/openspout": "~4.25.0"
     },
     "config": {
         "platform": {

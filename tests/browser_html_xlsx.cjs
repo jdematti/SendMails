@@ -1,0 +1,55 @@
+// Run against tests/fixture_router.php with an isolated, migrated SQL database.
+const {chromium} = require(process.env.SENDMAILS_PLAYWRIGHT || 'playwright');
+const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
+const path = require('node:path');
+
+(async () => {
+    const baseURL = 'http://127.0.0.1:' + Number(process.env.SENDMAILS_FIXTURE_PORT || 8765);
+    const browser = await chromium.launch({channel:'msedge'});
+    try {
+        const page = await browser.newPage({baseURL});
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto('/templates.php');
+        await page.getByText('Nueva desde HTML').click();
+        const html = '\n<!doctype html>\n<!-- Ã© -->\n<html><body>  Ñ á 😀 &amp; {{razon_social}} </body></html>  \n';
+        assert.equal(await page.inputValue('#html_body'), '');
+        assert.equal(await page.locator('[data-template-builder]').count(), 0);
+        await page.fill('#name', 'QA HTML ' + Date.now());
+        await page.fill('#subject', 'Prueba');
+        await page.fill('#html_body', html);
+        await page.click('button[value=save_draft]');
+        await page.waitForURL(/draft=/);
+        assert.equal(await page.inputValue('#html_body'), html);
+        await page.click('button[value=save]');
+        await page.waitForURL(/id=/);
+        const id = new URL(page.url()).searchParams.get('id');
+        assert.ok(id);
+        await page.goto('/templates.php');
+        await page.locator('a[href="template_edit.php?id=' + id + '"]').click();
+        assert.equal(await page.inputValue('#html_body'), html);
+
+        for (const [url, selector] of [
+            ['/templates.php', 'button:has-text("XLSX")'],
+            ['/activity.php?recipients=1', 'a[href*="export=xlsx"]'],
+            ['/activity.php?kind=campaign&channel=email&status=failed', 'a[href*="export=xlsx"]'],
+            ['/logs.php?email=qa', 'a[href*="export=xlsx"]'],
+        ]) {
+            await page.goto(url);
+            const expected = url.startsWith('/activity') ?
+                Number((await page.locator('#recipientResults .section-heading .hint').innerText()).replace(/\D/g,'')) :
+                url.startsWith('/templates') ? await page.locator('table tbody tr').count() : -1;
+            const [download] = await Promise.all([page.waitForEvent('download'), page.locator(selector).first().click()]);
+            const check = 'require "vendor/autoload.php"; $sheet=PhpOffice\\PhpSpreadsheet\\IOFactory::load($argv[1])->getActiveSheet();'
+                + 'if (!$sheet->getAutoFilter()->getRange() || $sheet->getFreezePane() !== "A2") exit(1);'
+                + 'echo $sheet->getHighestRow()-1;';
+            const rows = Number(execFileSync('php', ['-r', check, await download.path()], {cwd:path.resolve(__dirname,'..')}));
+            if (expected >= 0) assert.equal(rows, expected);
+            console.log(url, rows);
+        }
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+    }
+})().catch(error => { console.error(error); process.exitCode = 1; });

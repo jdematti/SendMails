@@ -65,5 +65,11 @@
 </script>
 <script src="assets/js/service-control.js" defer></script>
 <script src="assets/js/usability.js" defer></script>
+<?php
+$gridPage = basename($_SERVER['SCRIPT_NAME'] ?? '');
+if (!in_array($gridPage, ['invoices.php','invoice_sends.php','invoice_queue.php','index.php','activity.php'], true)
+    || Auth::can('invoice.export') || ($gridPage === 'activity.php' && ($filters['kind'] ?? '') === 'campaign')): ?>
+<script src="assets/js/grid-export.js" defer data-token="<?= e(csrf_token()) ?>"></script>
+<?php endif; ?>
 </body>
 </html>

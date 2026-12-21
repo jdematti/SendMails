@@ -2,6 +2,14 @@
 declare(strict_types=1);
 require __DIR__ . '/app/bootstrap.php';
 $filters = ActivityRepository::filters($_GET);
+$canExportInvoices = Auth::can('invoice.export');
+if (query_string('export') === 'xlsx') {
+    if (!$canExportInvoices && $filters['kind'] !== 'campaign') {
+        http_response_code(403);
+        exit('Para exportar facturas necesitás el permiso correspondiente.');
+    }
+    ActivityRepository::exportResults($filters);
+}
 $page = max(1, (int) query_string('page', '1'));
 $showRecipients = $filters['batch_id'] > 0 || $filters['status'] !== '' || query_string('recipients') === '1' || $page > 1;
 $pageTitle = $filters['batch_id'] ? 'Detalle del envío' : 'Seguimiento de envíos';
@@ -39,6 +47,11 @@ if (!$fragment) {
     <?php if ($showRecipients): ?><input type="hidden" name="recipients" value="1"><?php endif; ?>
     <div class="actions"><button>Filtrar</button><a class="btn secondary" href="activity.php">Limpiar</a></div>
 </form></section>
+<?php if ($canExportInvoices || $filters['kind'] === 'campaign'): ?>
+    <a class="btn" href="activity.php?<?= e(http_build_query($viewQuery + ['export'=>'xlsx'])) ?>">Descargar detalle XLSX · todas las páginas</a>
+<?php elseif ($filters['kind'] === ''): ?>
+    <a class="btn" href="activity.php?<?= e(http_build_query(['kind'=>'campaign','export'=>'xlsx'] + $viewQuery)) ?>">Descargar detalle XLSX de campañas</a>
+<?php endif; ?>
 <p class="hint" id="activityRefresh" role="status">Se actualiza automáticamente cada 10 segundos.</p>
 <div id="liveActivity">
 <?php } ?>

@@ -244,10 +244,8 @@ final class QueueRepository
         $stmt->execute([':campaign_id' => $campaignId]);
     }
 
-    public static function recentLogs(int $limit = 20, array $filters = []): array
+    private static function logFilters(array $filters): array
     {
-        Schema::ensure();
-        $limit = in_array($limit, [20, 50, 100], true) ? $limit : 20;
         $where = [];
         $params = [];
 
@@ -286,6 +284,31 @@ final class QueueRepository
         }
 
         $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+        return [$whereSql, $params];
+    }
+
+    public static function exportLogs(array $filters): never
+    {
+        Schema::ensure();
+        [$whereSql, $params] = self::logFilters($filters);
+        $stmt = Database::pdo()->prepare("SELECT created_at, client_name, client_code, email_to,
+            email_subject, smtp_host, status, error_message, duration_ms, campaign_id, queue_id, template_id, id
+            FROM dbo.SendMail_Log $whereSql ORDER BY created_at DESC, id DESC");
+        $stmt->execute($params);
+        $rows = (static function () use ($stmt): Generator {
+            while ($row = $stmt->fetch(PDO::FETCH_NUM)) yield $row;
+        })();
+        XlsxExport::download('historial-correos', [
+            'Fecha','Cliente','Código','Email','Asunto','SMTP','Estado','Error','Duración (ms)',
+            'ID campaña','ID cola','ID plantilla','ID registro',
+        ], $rows);
+    }
+
+    public static function recentLogs(int $limit = 20, array $filters = []): array
+    {
+        Schema::ensure();
+        $limit = in_array($limit, [20, 50, 100], true) ? $limit : 20;
+        [$whereSql, $params] = self::logFilters($filters);
         $stmt = Database::pdo()->prepare(
             "WITH selected_logs AS (SELECT TOP $limit id,created_at FROM dbo.SendMail_Log
                 $whereSql ORDER BY created_at DESC,id DESC)
