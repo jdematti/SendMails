@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/WhatsAppDiagnostics.php';
 
 final class ActivityRepository
 {
@@ -34,6 +35,10 @@ final class ActivityRepository
                 INNER JOIN dbo.$batch b ON b.id=q.$batchKey AND b.branch_id=q.branch_id";
             if ($pageOnly) $sql .= " INNER JOIN @activity_page p ON p.id=q.id AND p.branch_id=q.branch_id AND p.kind COLLATE DATABASE_DEFAULT=$kind AND p.channel='$channel'";
             $sql .= ' WHERE q.branch_id=' . (int) $filters['branch'];
+            if (!empty($filters['history_id']) && $channel==='whatsapp') {
+                $sql .= ' AND q.phone_to=(SELECT h.phone_to FROM dbo.SendMail_WhatsAppQueue h
+                    WHERE h.branch_id=q.branch_id AND h.id='.(int)$filters['history_id'].')';
+            }
             if (!empty($filters['batch_id'])) $sql .= ' AND q.' . $batchKey . '=' . (int) $filters['batch_id'];
             if ($channel === 'whatsapp' && !empty($filters['kind'])) {
                 $kindLiteral = in_array($filters['kind'], ['campaign','invoice'], true) ? $filters['kind'] : '';
@@ -65,6 +70,11 @@ final class ActivityRepository
             $filters[$key] = in_array($input[$key] ?? '', $allowed, true) ? $input[$key] : '';
         }
         $filters['batch_id'] = max(0, (int) ($input['batch_id'] ?? 0));
+        if ((int)($input['history_id']??0)>0) {
+            $filters['history_id']=(int)$input['history_id'];
+            $filters['channel']='whatsapp';
+            $filters['batch_id']=0;
+        }
         if ($filters['batch_id'] && (!$filters['kind'] || !$filters['channel'])) $filters['batch_id'] = 0;
         return $filters;
     }
@@ -94,8 +104,9 @@ final class ActivityRepository
         $stmt = Database::pdo()->prepare(self::source($filters, 'export') .
             "SELECT * FROM activity WHERE $where ORDER BY created_at DESC, id DESC, kind, channel");
         $stmt->execute($params);
-        $rows = (static function () use ($stmt): Generator {
-            while ($r = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $rows = (static function () use ($stmt,$filters): Generator {
+            foreach (WhatsAppDiagnostics::exportRows(Database::pdo(),(int)$filters['branch'],$stmt) as $r) {
+                $d=$r['diagnostic']??[];
                 yield [
                     $r['name'], $r['kind'] === 'invoice' ? 'Factura' : 'Campaña',
                     $r['channel'] === 'email' ? 'Email' : 'WhatsApp', $r['client_name'], $r['code'],
@@ -105,6 +116,8 @@ final class ActivityRepository
                     $r['invoice_id'], $r['amount'] === null ? null : (float) $r['amount'], $r['due_date'],
                     self::label($r['batch_status']), (string) $r['batch_id'], (string) $r['id'],
                     (string) $r['template_id'], $r['provider_message_id'],
+                    $d['code']??'', $d['category']??'', $d['description']??'', $d['technical']??'',
+                    $d['action']??'', $d['failures']??'', $d['campaigns']??'', $d['warning']??'',
                 ];
             }
         })();
@@ -112,6 +125,8 @@ final class ActivityRepository
             'Envío','Tipo','Canal','Cliente','Código / SNB','Destino','Estado','Último error','Intentos',
             'Creado','Programado','Aceptado','Enviado','Entregado','Leído','Fallido','Prueba',
             'ID factura','Importe','Vencimiento','Estado del lote','ID lote','ID cola','ID plantilla','ID mensaje Meta',
+            'Código Meta','Clasificación','Descripción del error','Detalle técnico original','Acción recomendada',
+            'Fallos del teléfono','Campañas con 131026 desde la última entrega','Aviso del teléfono',
         ], $rows);
     }
 
@@ -140,6 +155,7 @@ final class ActivityRepository
         $rows = $stmt->fetchAll();
         foreach ($rows as &$row) unset($row['page_row_number']);
         unset($row);
+        $rows=WhatsAppDiagnostics::annotate(Database::pdo(),(int)$filters['branch'],$rows);
         return ['rows' => $rows, 'total' => (int) ($rows[0]['result_total'] ?? 0)];
     }
 

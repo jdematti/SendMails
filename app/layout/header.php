@@ -75,7 +75,7 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
     <link rel="icon" type="image/png" href="favicon.png">
     <link rel="stylesheet" href="assets/css/app.css">
     <link rel="stylesheet" href="assets/css/agility.css">
-    <link rel="stylesheet" href="assets/css/usability.css">
+    <link rel="stylesheet" href="assets/css/usability.css?v=<?= filemtime(__DIR__.'/../../assets/css/usability.css') ?>">
     <link rel="stylesheet" href="assets/css/navigation.css?v=<?= (int)filemtime(__DIR__.'/../../assets/css/navigation.css') ?>">
     <script src="assets/js/sidebar.js?v=<?= (int)filemtime(__DIR__.'/../../assets/js/sidebar.js') ?>"></script>
     <link rel="stylesheet" href="assets/css/whatsapp-inbox.css?v=<?= (int) filemtime(__DIR__ . '/../../assets/css/whatsapp-inbox.css') ?>">

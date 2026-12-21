@@ -1,5 +1,13 @@
 # Bot de WhatsApp para SendMails
 
+## Diagnóstico de envíos de WhatsApp
+
+En **Seguimiento de envíos → Destinatarios y resultados**, filtrá por **Fallido**. Abrí **Ver detalle y recomendación** para consultar el motivo en español y el texto original de Meta. La descarga de destinatarios incluye los diagnósticos de todas las páginas filtradas. Los códigos 131026, 130472 y 131049 tienen recomendaciones específicas. Ante otros códigos se conserva el detalle disponible sin deducir una causa. Ver la [referencia de errores](https://docs.360dialog.com/docs/support/api-error-message-list).
+
+**Historial de fallos** busca el mismo teléfono en campañas y facturas de la sucursal actual. Elegí **Todos** en el estado para revisar también entregas. Los conteos usan el historial conservado en SendMails, incluso si la vista está filtrada. La purga de registros puede reducirlos.
+
+El aviso **Posible número sin WhatsApp** requiere 131026 en dos o más campañas distintas desde la última entrega o lectura confirmada. Varios mensajes de la misma campaña cuentan una vez. Una entrega posterior reinicia el conteo. El aviso es orientativo. No genera exclusiones, cambios de estado ni reenvíos. Los eventos anteriores se interpretan al consultar la grilla o descargar el archivo, sin migración.
+
 ## Alcance y activación
 
 El bot empieza desactivado en cada sucursal. El despliegue no debe habilitarlo automáticamente. El webhook guarda el mensaje, devuelve el acuse a Meta e inicia la respuesta para ese chat en la misma petición PHP. Respeta la pausa del worker, el mantenimiento y la atención humana. Procesa hasta cinco entradas por chat y deja de iniciar nuevas tras 15 segundos. La tarea programada recoge los pendientes como respaldo. Enviar mensajes desde el bot requiere la misma configuración de Meta que responder desde la bandeja.

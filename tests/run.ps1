@@ -140,6 +140,7 @@ try {
     Run-Php 'prospects.php'
     Run-Php 'management_lists.php'
     Run-Php 'whatsapp_events.php'
+    Run-Php 'whatsapp_diagnostics.php'
     Run-Php 'whatsapp_template_payload.php'
     Run-Php 'whatsapp_campaign_preview.php'
     Run-Php 'campaign_media.php'
@@ -166,6 +167,10 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Fallo la prueba de control y purga.' }
         & node (Join-Path $PSScriptRoot 'browser_html_xlsx.cjs')
         if ($LASTEXITCODE -ne 0) { throw 'Fallo la prueba de plantillas HTML y exportaciones XLSX.' }
+        & php -d ('disable_functions='+$noTransport) (Join-Path $PSScriptRoot 'whatsapp_diagnostics.php') --browser
+        if ($LASTEXITCODE -ne 0) { throw 'Fallo la preparación de diagnósticos WhatsApp.' }
+        & node (Join-Path $PSScriptRoot 'browser_whatsapp_diagnostics.cjs')
+        if ($LASTEXITCODE -ne 0) { throw 'Fallo el historial de WhatsApp en navegador.' }
         if ($Smoke) {
             Stop-Process -Id $server.Id -Force
             Run-Php 'smoke_setup.php'

@@ -2,8 +2,9 @@
 declare(strict_types=1);
 require __DIR__ . '/app/bootstrap.php';
 $filters = ActivityRepository::filters($_GET);
+$historyId=$filters['history_id']??0;
 $canExportInvoices = Auth::can('invoice.export');
-if (query_string('export') === 'batches') ActivityRepository::exportBatches($filters);
+if (query_string('export') === 'batches' && !$historyId) ActivityRepository::exportBatches($filters);
 if (query_string('export') === 'xlsx') {
     if (!$canExportInvoices && $filters['kind'] !== 'campaign') {
         http_response_code(403);
@@ -12,9 +13,13 @@ if (query_string('export') === 'xlsx') {
     ActivityRepository::exportResults($filters);
 }
 $page = max(1, (int) query_string('page', '1'));
-$showRecipients = $filters['batch_id'] > 0 || $filters['status'] !== '' || query_string('recipients') === '1' || $page > 1;
+$showRecipients = $historyId || $filters['batch_id'] > 0 || $filters['status'] !== '' || query_string('recipients') === '1' || $page > 1;
 $pageTitle = $filters['batch_id'] ? 'Detalle del envío' : 'Seguimiento de envíos';
 $pageSubtitle = $filters['batch_id'] ? 'Consultá el resultado de cada destinatario.' : 'Elegí un envío para ver sus destinatarios y resultados.';
+if ($historyId) {
+    $pageTitle='Historial del teléfono';
+    $pageSubtitle='Envíos de WhatsApp a este número en la sucursal actual. Elegí Todos en el estado para consultar también las entregas.';
+}
 $viewQuery = array_diff_key($filters, ['branch'=>true]) + ($showRecipients ? ['recipients'=>'1'] : []);
 $campaignOnly = !$canExportInvoices && $filters['kind'] === '';
 $detailExport = $canExportInvoices || $filters['kind'] === 'campaign' || $campaignOnly
@@ -46,11 +51,16 @@ if (!$fragment) {
 <div class="page-actions"><div class="actions"><?php if ($showRecipients): ?><a class="btn secondary" href="activity.php">← Todos los envíos</a><?php else: ?><a class="btn" href="send.php">Crear campaña</a><a class="btn secondary" href="invoices.php">Preparar facturas</a><?php endif; ?></div><details class="more-actions"><summary>Más opciones</summary><div class="actions"><a href="logs.php">Historial de correos</a><a href="campaigns.php">Administrar campañas</a><a href="invoice_sends.php">Administrar lotes de facturas</a></div></details></div>
 <section class="card filter-card"><form method="get" class="compact-filters">
     <div class="field"><label for="kind">Tipo</label><select id="kind" name="kind"><option value="">Todos</option><option value="campaign"<?= selected('campaign',$filters['kind']) ?>>Campañas</option><option value="invoice"<?= selected('invoice',$filters['kind']) ?>>Facturas</option></select></div>
-    <div class="field"><label for="channel">Canal</label><select id="channel" name="channel"><option value="">Todos</option><option value="email"<?= selected('email',$filters['channel']) ?>>Email</option><option value="whatsapp"<?= selected('whatsapp',$filters['channel']) ?>>WhatsApp</option></select></div>
+    <?php if ($historyId): ?>
+        <input type="hidden" name="history_id" value="<?= $historyId ?>">
+        <input type="hidden" name="channel" value="whatsapp">
+    <?php else: ?>
+        <div class="field"><label for="channel">Canal</label><select id="channel" name="channel"><option value="">Todos</option><option value="email"<?= selected('email',$filters['channel']) ?>>Email</option><option value="whatsapp"<?= selected('whatsapp',$filters['channel']) ?>>WhatsApp</option></select></div>
+    <?php endif; ?>
     <div class="field"><label for="status">Estado del destinatario</label><select id="status" name="status"><option value="">Todos</option><?php foreach (['pending','sending','sent','failed','skipped','accepted','delivered','read'] as $state): ?><option value="<?= e($state) ?>"<?= selected($state,$filters['status']) ?>><?= e(ActivityRepository::label($state)) ?></option><?php endforeach; ?></select></div>
     <?php if ($filters['batch_id']): ?><input type="hidden" name="batch_id" value="<?= $filters['batch_id'] ?>"><?php endif; ?>
     <?php if ($showRecipients): ?><input type="hidden" name="recipients" value="1"><?php endif; ?>
-    <div class="actions"><button>Filtrar</button><a class="btn secondary" href="activity.php">Limpiar</a></div>
+    <div class="actions"><button>Filtrar</button><a class="btn secondary" href="activity.php<?= $historyId?'?history_id='.$historyId:'' ?>">Limpiar</a></div>
 </form></section>
 <?php if (!$showRecipients && $detailExport): ?>
     <a class="btn" href="<?= e($detailExport) ?>"><?= $campaignOnly ? 'Descargar detalle XLSX de campañas' : 'Descargar detalle XLSX · todas las páginas' ?></a>
@@ -81,7 +91,7 @@ if (!$fragment) {
 <?php endif; ?>
 <?php if ($showRecipients): ?>
 <section class="card" id="recipientResults">
-    <div class="section-heading"><h2>Destinatarios y resultados</h2><span class="hint"><?= e(number_format($result['total'],0,',','.')) ?> resultados</span></div>
+    <div class="section-heading"><h2><?= $historyId?'Historial de WhatsApp':'Destinatarios y resultados' ?></h2><span class="hint"><?= e(number_format($result['total'],0,',','.')) ?> resultados</span></div>
     <?php if ($detailExport): ?>
         <div class="actions">
             <a class="btn secondary small" href="<?= e($detailExport) ?>"><?= $campaignOnly ? 'Exportar destinatarios de campañas a XLSX' : 'Exportar destinatarios a XLSX' ?></a>
@@ -90,9 +100,24 @@ if (!$fragment) {
     <?php endif; ?>
     <div class="table-wrap bounded-table recipient-results" tabindex="0" aria-label="Destinatarios y resultados" data-scroll-key="recipients"><table data-xlsx="native">
     <thead><tr><th>Cliente</th><th>Destino</th><th>Envío</th><th>Programado</th><th>Resultado</th></tr></thead><tbody>
-    <?php foreach ($result['rows'] as $row): ?><tr><td><?= e($row['client_name']) ?></td><td><?= e($row['recipient']) ?><br><small><?= $row['channel']==='email' ? 'Email' : 'WhatsApp' ?></small></td>
+    <?php foreach ($result['rows'] as $row): ?><tr><td><?= e($row['client_name']) ?></td><td><?= e($row['recipient']) ?><br><small><?= $row['channel']==='email' ? 'Email' : 'WhatsApp' ?></small>
+        <?php if (!$historyId && $row['channel']==='whatsapp'): ?>
+            <br><a href="activity.php?history_id=<?= (int)$row['id'] ?>&amp;status=failed">Historial de fallos<?= isset($row['diagnostic'])?' ('.(int)$row['diagnostic']['failures'].')':'' ?></a>
+        <?php endif; ?></td>
         <td><?= e($row['name']) ?></td><td><?= e(format_datetime($row['scheduled_at'])) ?></td><td><?= e(ActivityRepository::label($row['status'])) ?><?= $row['is_test'] ? ' · PRUEBA' : '' ?>
-        <?php if ($row['last_error']): ?><details><summary>Ver detalle</summary><?= e($row['last_error']) ?></details><?php endif; ?></td></tr><?php endforeach; ?>
+        <?php if (isset($row['diagnostic'])): $d=$row['diagnostic']; ?>
+            <div class="wa-diagnostic">
+                <strong><?= $d['code']!==''?'Meta '.e($d['code']).' · ':'' ?><?= e($d['category']) ?></strong>
+                <div><?= e($d['description']) ?></div>
+                <?php if ($d['warning']): ?><strong class="wa-warning"><?= e($d['warning']) ?> · <?= (int)$d['campaigns'] ?> campañas con 131026</strong><?php endif; ?>
+                <details><summary>Ver detalle y recomendación</summary>
+                    <p><b>Acción recomendada</b><br><?= e($d['action']) ?></p>
+                    <p><b>Detalle técnico original</b><br><?= e($d['technical']) ?></p>
+                    <small>Fallos registrados para este teléfono en la sucursal: <?= (int)$d['failures'] ?>.
+                    Campañas con 131026 desde la última entrega confirmada: <?= (int)$d['campaigns'] ?>.</small>
+                </details>
+            </div>
+        <?php elseif ($row['last_error']): ?><details><summary>Ver detalle</summary><?= e($row['last_error']) ?></details><?php endif; ?></td></tr><?php endforeach; ?>
     <?php if (!$result['rows']): ?><tr><td colspan="5">No hay destinatarios para estos filtros.</td></tr><?php endif; ?>
     </tbody></table></div><div class="pagination">
     <?php if ($page>1): ?><a class="btn secondary" href="?<?= e(http_build_query($viewQuery+['page'=>$page-1])) ?>">Anterior</a><?php endif; ?>

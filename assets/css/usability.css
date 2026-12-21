@@ -17,6 +17,11 @@
 .main .bounded-table.recipient-results { max-height:480px; }
 .table-scroll-hint { margin:6px 0 0; }
 .bounded-table td { overflow-wrap:anywhere; }
+.wa-diagnostic { min-width:190px; max-width:360px; white-space:normal; line-height:1.4; }
+.wa-diagnostic strong { display:block; color:#913422; margin:3px 0; }
+.wa-diagnostic .wa-warning { color:#7b4807; background:#fff3d7; padding:4px 7px; border-radius:5px; }
+.wa-diagnostic summary { color:#126365; cursor:pointer; margin-top:4px; }
+.wa-diagnostic details p { margin:7px 0; }
 .batch-progress { display:flex; align-items:center; gap:8px; }
 .batch-progress span { white-space:nowrap; font-variant-numeric:tabular-nums; }
 .batch-progress progress { width:90px; flex:0 1 90px; }
