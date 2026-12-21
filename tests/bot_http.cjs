@@ -15,6 +15,7 @@ const url = 'http://127.0.0.1:8794/whatsapp_bot.php';
         return (await fetch(url,{headers:{cookie}})).text();
     };
     assert.match(await form({action:'save',mode:'pilot',pilot:'5491112345678',order:'1234567890',timeout:'15',welcome:'Hola',handoff:'Asesor'}),/· Piloto/);
+    assert.match(await form({action:'simulate',input:'30-712345677-1'}),/12 dígitos/);
     await form({action:'simulate',input:'123456'});
     assert.match(await form({action:'simulate',input:'1'}),/195,00/);
     const choose=choice=>form({action:'simulate',choice});

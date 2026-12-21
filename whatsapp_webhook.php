@@ -120,7 +120,7 @@ foreach (($payload['entry'] ?? []) as $payloadEntry) {
             $stored = $message;
             $botEnabled = $from && $receiver !== '' && BotRuntime::enabled(BotRuntime::config($branchId),$from);
             if ($botEnabled) $stored['from']=$from;
-            if ($botEnabled && preg_match('/^(?:\d{6,8}|\d{11})$/D',str_replace(['.','-',' '],'',$text))) {
+            if ($botEnabled && preg_match('/\d{6}/',preg_replace('/\D/','',$text))) {
                 $stored['text']['body']='[Número privado]';
             }
             $messagePayload = json_encode($stored, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';

@@ -49,11 +49,14 @@ trait BotServiceSelector
         $number=self::digits($cmd);
         $field=match(strlen($number)){7,8=>'dni',11=>'cuit',default=>'client'};
         $rows=[];
-        if (ctype_digit($number) && $field!=='client' && count(array_unique(str_split($number)))>1) {
+        if (!ctype_digit($number)) return $this->invalidIdentity($s,$t['documentFormat']);
+        if ($field!=='client') {
+            if (count(array_unique(str_split($number)))===1)
+                return $this->invalidIdentity($s,$t['documentFormat']);
             if ($field==='cuit') {
                 $sum=0;
                 foreach ([5,4,3,2,7,6,5,4,3,2,1] as $i=>$w) $sum+=$w*(int)$number[$i];
-                if ($sum%11) return $this->invalidIdentity($s,$t);
+                if ($sum%11) return $this->invalidIdentity($s,$t['cuitCheck']);
             }
             $rows=$this->services($field,$number);
         } elseif (preg_match('/^\d{3,6}$/D',$cmd)) {
@@ -71,18 +74,26 @@ trait BotServiceSelector
                     return $this->selectService($s,$r);
                 }
             }
+        } else {
+            return $this->invalidIdentity($s,BotFlow::format($t['documentLength'],['digitos'=>strlen($number)]));
         }
-        if (!$rows) return $this->invalidIdentity($s,$t);
+        if (!$rows) return $this->invalidIdentity($s,$this->operator
+            ? 'No encontramos servicios activos para estos datos en la sucursal. Revisá el documento o la línea.'
+            : $t['invalidDocument'],true);
         $s=['scope'=>hash('sha256',$number),'field'=>$field,'multiple'=>count($rows)>1,'line'=>$rows[0]['line'],'client'=>$rows[0]['client']];
         if (count($rows)===1) return $this->selectService($s,$rows[0]);
         return $this->selector($s,$rows,'',$t);
     }
 
-    private function invalidIdentity(array &$s,array $t): array
+    private function invalidIdentity(array &$s,string $message,bool $authorization=false): array
     {
         $s['tries']=($s['tries']??0)+1;
-        if ($s['tries']>=3) return $this->handoff($s,'Validación manual de titularidad');
-        return ['text'=>$t['invalidDocument'],'buttons'=>['ASESOR'=>'Hablar con un asesor']];
+        if ($s['tries']>=3) {
+            $reply=$this->handoff($s,$authorization?'Validación manual de titularidad':'Revisar formato del documento');
+            $reply['text']=$message."\n\n".$reply['text'];
+            return $reply;
+        }
+        return ['text'=>$message,'buttons'=>['ASESOR'=>'Hablar con un asesor']];
     }
 
     private function sameDocument(array $s,array $owner): bool

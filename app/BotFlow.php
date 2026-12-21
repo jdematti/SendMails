@@ -11,7 +11,10 @@ final class BotFlow
     public const ACTIONS=['debt','pdf','plans','history','methods','payment','service','lines'];
     public const TEXTS=[
         'document'=>'🪪 Ingresá el DNI o CUIT del titular, con o sin puntos y guiones.',
-        'invalidDocument'=>'No pudimos validar el documento con este celular. Revisá los datos o pedí ayuda a un asesor.',
+        'documentLength'=>'⚠️ Ingresaste {{digitos}} dígitos. El DNI debe tener 7 u 8 y el CUIT debe tener 11. Revisá el número y volvé a intentarlo.',
+        'documentFormat'=>'⚠️ Revisá el documento. Ingresá un DNI de 7 u 8 dígitos o un CUIT de 11. Podés usar puntos, espacios y guiones.',
+        'cuitCheck'=>'⚠️ El dígito verificador del CUIT no coincide. Revisá los 11 dígitos y volvé a intentarlo.',
+        'invalidDocument'=>'🔒 No pudimos autorizar este celular para la consulta. Revisá el número ingresado, escribinos desde el celular registrado o pedí ayuda a un asesor.',
         'searchService'=>'Buscá escribiendo una calle o el número de línea. También podés elegir de la lista.',
         'addresses'=>'📍 Elegí un domicilio para ver sus servicios.', 'openAddresses'=>'Ver domicilios',
         'openServices'=>'Mis servicios','noService'=>'No hay coincidencias. Probá con otra calle o línea.',
@@ -26,7 +29,7 @@ final class BotFlow
         'proof'=>'Adjuntá el comprobante en PDF, JPG o PNG.','payment'=>'Elegí la factura que pagaste',
         'pdf'=>"📄 Tus facturas\nElegí por número de opción o escribí ÚLTIMA, PENDIENTES o TODAS. También podés buscar por mes (AAAA-MM).",
         'request'=>'Solicitar convenio','open'=>'Ver opciones','close'=>'Finalizamos la atención. ¡Gracias por escribirnos! 👋'];
-    public const FIELDS=['summary'=>['linea','deuda_vencida','deuda_a_vencer','deuda_total'],
+    public const FIELDS=['documentLength'=>['digitos'],'summary'=>['linea','deuda_vencida','deuda_a_vencer','deuda_total'],
         'invoice'=>['factura','emision','vencimiento','estado','importe'],'plan'=>['convenio'],
         'quota'=>['estado','cuota','vencimiento','importe'],'balance'=>['saldo']];
     public static function initial(array $cfg): array

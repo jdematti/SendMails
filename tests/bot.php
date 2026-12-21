@@ -90,6 +90,18 @@ BotRuntime::dispatch(1,$phone);
 botCheck(count(WhatsAppBusinessService::$messages)===$before+1 && BotRuntime::process(1)===null,'Entrega inmediata sin duplicar en el worker');
 $s=[];
 $bot=new WhatsAppBot($acc,WhatsAppBot::DEFAULTS,'5491122222222');
+$bad=$bot->reply($s,'307123456771');
+botCheck(str_contains($bad['text'],'12 dígitos') && str_contains($bad['text'],'11') && !str_contains($bad['text'],'celular'),'Longitud del CUIT');
+$denied=$bot->reply($s,'30.123.456');
+botCheck(str_contains($denied['text'],'autorizar este celular') && isset($denied['buttons']['ASESOR']),'Celular sin autorización');
+$unknown=[];
+botCheck($bot->reply($unknown,'29345789')===$denied,'No revelar si existe un documento');
+foreach (['30A123456','11111111','30-123-456-7'] as $badInput) {
+    $invalid=[];
+    $error=$bot->reply($invalid,$badInput);
+    botCheck(!isset($error['items']) && !str_contains($error['text'],'celular') && str_contains($error['text'],'DNI'),'Formato inválido');
+}
+$s=[];
 foreach (['30123456','123456','30123456'] as $input) {
     $denied=$bot->reply($s,$input);
     botCheck(!isset($denied['items']) && !str_contains($denied['text'],'example.com'),'Sin exposición de datos');
@@ -121,7 +133,7 @@ $demo=new WhatsAppBot(new BotDemo(0),WhatsAppBot::DEFAULTS,$phone);
 $one=$demo->reply($s,'28.456.789');
 botCheck($s['line']==='456789' && !isset($one['items'][8]),'Un servicio directo');
 $s=[];
-$demo->reply($s,'30-71234567-2');
+botCheck(str_contains($demo->reply($s,'30-71234567-2')['text'],'dígito verificador'),'Error de verificador');
 botCheck($s['step']==='line','CUIT incorrecto');
 $large=$demo->reply($s,'30-71234567-1');
 botCheck(count($large['items'])===9 && str_contains($large['text'],'154'),'CUIT con 154 servicios');

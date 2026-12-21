@@ -118,7 +118,7 @@ final class WhatsAppBot
         $t=($this->cfg['flow']['texts']??[])+BotFlow::TEXTS;
         if ($step==='start' || $step==='otp' || ($s['verified']??'')==='email') {
             $s=['step'=>'line'];
-            if ($step!=='start' || !ctype_digit(self::digits($cmd))) {
+            if ($step!=='start' || !preg_match('/\d/',$cmd)) {
                 $welcome=$this->cfg['welcome']."\n\n".$t['document'];
                 return ['text'=>$welcome]+(mb_strlen($welcome)<=1024?['buttons'=>['ASESOR'=>'Hablar con un asesor']]:[]);
             }
