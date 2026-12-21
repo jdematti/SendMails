@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && post_string('action')==='flow') {
             BotFlow::validate($flow);
             if ($op==='preview') {
                 $_SESSION[$previewKey]=$flow;
-                unset($_SESSION["bot_chat_{$actor}_{$b}_demo_preview"],$_SESSION["bot_chat_{$actor}_{$b}_branch_preview"]);
+                unset($_SESSION["bot_chat_doc_{$actor}_{$b}_demo_preview"],$_SESSION["bot_chat_doc_{$actor}_{$b}_branch_preview"]);
             }
             exit('{"ok":true}');
         }

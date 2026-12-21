@@ -2,6 +2,7 @@
 if (empty($builder) || !isset($b,$hidden)) exit;
 $latest=BotFlowStore::latest($b);
 $graph=$latest['flow']??BotFlow::initial($cfg);
+$graph['texts']+=BotFlow::TEXTS;
 $sourceBranches=Auth::isAdmin()?BranchRepository::active():BranchRepository::forUser($actor);
 $flowData=['graph'=>$graph,'revision'=>$latest['id']??0,'types'=>BotFlow::TYPES,'rules'=>BotFlow::RULES,
     'vars'=>BotFlow::VARS,'actions'=>array_combine(BotFlow::ACTIONS,array_slice(WhatsAppBot::MENU,0,8)),

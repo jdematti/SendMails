@@ -22,6 +22,12 @@ final class WhatsAppBusinessService {
                 botCheck($buttons[0]['reply']['title']==='Descargar PDF' && strlen($buttons[0]['reply']['id'])===32,'Botón de factura pendiente');
             return self::sendInboxReply($cfg,$phone,$payload['body']['text']);
         }
+        if ($type==='interactive' && $payload['type']==='list' && $payload['action']['button']==='Mis servicios') {
+            $rows=$payload['action']['sections'][0]['rows'];
+            botCheck(count($rows)===2 && str_contains($rows[0]['description'],'San Martin'),'Domicilio en WhatsApp');
+            foreach ($rows as $row) botCheck(mb_strlen($row['title'])<=24 && mb_strlen($row['description'])<=72,'Límites de lista');
+            return self::sendInboxReply($cfg,$phone,$rows[0]['id']);
+        }
         if ($type!=='interactive' || count($payload['action']['sections'][0]['rows'])!==10) throw new Exception('Lista');
         return self::sendInboxReply($cfg,$phone,'menu');
     }
@@ -57,10 +63,12 @@ function sendBot(string $id,string $input,array $extra=[]):string {
     botCheck($result['sent']===1 && BotRuntime::process(1)===null,"Entrega $id");
     return end(WhatsAppBusinessService::$messages);
 }
-botCheck(str_contains(sendBot('1','Hola'),'línea'),'Bienvenida');
-botCheck(sendBot('2','123456')==='menu','Menú');
+botCheck(str_contains(sendBot('1','Hola'),'DNI o CUIT'),'Bienvenida');
+$serviceId=sendBot('document','30.123.456');
+botCheck(str_starts_with($serviceId,'SVC_'),'Identificador de lista');
+botCheck(sendBot('2','',['type'=>'interactive','interactive'=>['list_reply'=>['id'=>$serviceId]]])==='menu','Menú');
 sendBot('3','1');
-$parts=array_slice(WhatsAppBusinessService::$messages,2);
+$parts=array_slice(WhatsAppBusinessService::$messages,3);
 botCheck(count($parts)===3 && str_contains($parts[0],'195,00') && str_contains($parts[1],'Factura A')
     && str_contains($parts[2],'Saldo pendiente: $85,00'),'Resumen, factura y convenio');
 sendBot('4','menu');
@@ -81,24 +89,56 @@ WorkerControl::set(1,true,1,$revision+1);
 BotRuntime::dispatch(1,$phone);
 botCheck(count(WhatsAppBusinessService::$messages)===$before+1 && BotRuntime::process(1)===null,'Entrega inmediata sin duplicar en el worker');
 $s=[];
-$bot=new WhatsAppBot($acc,WhatsAppBot::DEFAULTS,'5491122222222',static function($email,$token)use(&$code){$code=$token;});
-$prompt=$bot->reply($s,'123456');
-$buttons=['OTP_UNKNOWN'=>'No lo reconozco','ASESOR'=>'Hablar con un asesor'];
-botCheck(str_contains($prompt['text'],'de***@example.com') && !str_contains(json_encode([$prompt,$s]),'demo@example.com'),'Correo oculto');
-botCheck(WhatsAppBot::messages($prompt)[0]['buttons']===$buttons && max(array_map('mb_strlen',$buttons))<=20,'Botones de verificación');
-foreach (['OTP_UNKNOWN'=>'Correo no reconocido por el cliente','ASESOR'=>'Solicitud de atención'] as $action=>$reason) {
-    $copy=$s;
-    $result=$bot->reply($copy,$action);
-    botCheck($result['handoff']===$reason && $copy['step']==='human' && !isset($copy['hash']) && $bot->reply($copy,$code)===[],'Derivación segura '.$action);
+$bot=new WhatsAppBot($acc,WhatsAppBot::DEFAULTS,'5491122222222');
+foreach (['30123456','123456','30123456'] as $input) {
+    $denied=$bot->reply($s,$input);
+    botCheck(!isset($denied['items']) && !str_contains($denied['text'],'example.com'),'Sin exposición de datos');
 }
-$retry=$bot->reply($s,'MENU');
-botCheck($s['step']==='otp' && !isset($retry['items']) && $retry['buttons']===$buttons,'OTP requerido');
-botCheck(isset($bot->reply($s,$code)['items']),'OTP válido');
+botCheck($s['step']==='human','Validación manual sin correo');
+$s=[];
+$bot=new WhatsAppBot($acc,WhatsAppBot::DEFAULTS,$phone);
+$list=$bot->reply($s,'30.123.456');
+botCheck(count($list['items'])===2 && str_contains(reset($list['details']),'San Martin'),'Selector por DNI');
+botCheck(isset($bot->reply($s,array_key_first($list['items']))['items']) && $s['line']==='123456','Selección de servicio');
 $bot->reply($s,'8');
 $bot->reply($s,'2');
 botCheck($s['line']==='654321','Otra línea del titular');
+$db->exec("INSERT Clientes (OId,DNI,TelMovil,Apellidos) VALUES ('b','30123456','5491122222222','Otro');
+    INSERT Lineas (Oid_Cliente,SNB_asignado,Activo,Calle) VALUES ('b','888888',1,'Privada')");
+$other=$bot->reply($s,'8');
+botCheck(count($other['items'])===2 && !str_contains(json_encode($other),'Privada'),'Otra ficha con otro celular excluida');
+$db->exec("UPDATE Clientes SET TelMovil='5491112345678',Apellidos='Alex' WHERE OId='b'");
+$other=$bot->reply($s,'TODOS');
+botCheck(count($other['items'])===3,'Agrupar fichas autorizadas');
+$bot->reply($s,'888888');
+$bot->reply($s,'1');
+botCheck($s['client']==='b' && $s['line']==='888888','Cambio de ficha y línea');
+$db->exec("UPDATE Clientes SET TelMovil=NULL WHERE OId='b'");
+botCheck(isset($bot->reply($s,'1')['handoff']),'Revocación del contacto');
+$db->exec("DELETE FROM Lineas WHERE Oid_Cliente='b'; DELETE FROM Clientes WHERE OId='b'");
 $s=[];
-$demo=new WhatsAppBot(new BotDemo(0),WhatsAppBot::DEFAULTS,$phone,static function(){throw new Exception('OTP inesperado');});
+$demo=new WhatsAppBot(new BotDemo(0),WhatsAppBot::DEFAULTS,$phone);
+$one=$demo->reply($s,'28.456.789');
+botCheck($s['line']==='456789' && !isset($one['items'][8]),'Un servicio directo');
+$s=[];
+$demo->reply($s,'30-71234567-2');
+botCheck($s['step']==='line','CUIT incorrecto');
+$large=$demo->reply($s,'30-71234567-1');
+botCheck(count($large['items'])===9 && str_contains($large['text'],'154'),'CUIT con 154 servicios');
+$next=$demo->reply($s,'SIGUIENTE');
+botCheck(count($next['items'])===10 && str_contains($next['text'],'2/5'),'Página intermedia');
+botCheck(str_contains($large['text'],'39') && $large['open']==='Ver domicilios','Agrupar domicilios');
+$atAddress=$demo->reply($s,array_key_first($next['items']));
+botCheck(count($atAddress['items'])===4 && $atAddress['open']==='Mis servicios','Servicios en un mismo domicilio');
+$filtered=$demo->reply($s,'san martin');
+botCheck(str_contains(reset($filtered['details']),'San Martín'),'Buscar sin tildes');
+botCheck(isset($demo->reply($s,'inexistente')['buttons']['TODOS']),'Filtro vacío');
+$demo->reply($s,'TODOS');
+$match=$demo->reply($s,'700154');
+botCheck(count($match['items'])===1,'Filtro por línea');
+$demo->reply($s,array_key_first($match['items']));
+botCheck($s['line']==='700154','Elegir servicio filtrado');
+$s=[];
 $demo->reply($s,'123456');
 $debt=$demo->reply($s,'1');
 botCheck(count($debt['files'])===1 && $debt['files'][0]['number']==='0001','Solo factura pendiente, sin cuotas');
@@ -122,7 +162,7 @@ foreach ([1,2,3] as $branch) {
     $source=new BotAccounts($branch);
     $result=$source->account('a','123456');
     botCheck(!$result['issues'] && $result['late']===11000 && !isset($result['pdf'][2]),'C histórica y fecha ficticia');
-    $chat=new WhatsAppBot($source,WhatsAppBot::DEFAULTS,$phone,static function(){throw new Exception('OTP inesperado');});
+    $chat=new WhatsAppBot($source,WhatsAppBot::DEFAULTS,$phone);
     $state=[];
     $chat->reply($state,'123456');
     botCheck(str_contains($chat->reply($state,'1')['text'],'110,00'),'Consultar línea inactiva');

@@ -23,7 +23,9 @@ assert.match(process.env.SENDMAILS_TEST_DATABASE||'',/^SendMails_Agility_Test_[a
     const [demo]=await Promise.all([ctx.waitForEvent('page',{timeout:7000}),btn('▷ Probar en simulador').click()]);
     demo.setDefaultTimeout(7000);
     await demo.waitForURL(/preview=1/);
-    await demo.getByRole('button',{name:/123456 · Con deuda/}).click();
+    await demo.getByRole('button',{name:/DNI · 2 servicios/}).click();
+    await demo.getByRole('button',{name:/Mis servicios/}).click();
+    await demo.getByRole('button',{name:/San Martín 123/}).click();
     await demo.locator('.sim-body').filter({hasText:/^Prueba visual 123456/}).waitFor();
     await demo.getByRole('button',{name:/Ver opciones/}).click();
     await demo.getByRole('button',{name:/1 Mi cuenta/}).click();
@@ -31,6 +33,15 @@ assert.match(process.env.SENDMAILS_TEST_DATABASE||'',/^SendMails_Agility_Test_[a
     await demo.getByRole('button',{name:'Descargar PDF',exact:true}).waitFor();
     await demo.getByRole('button',{name:'Enriquecida'}).click();
     await demo.locator('.sim-quota:visible').waitFor();
+    await demo.getByRole('button',{name:/Reiniciar/}).click();
+    await demo.getByRole('button',{name:/CUIT · 154 servicios/}).click();
+    await demo.getByRole('button',{name:/Ver domicilios/}).click();
+    await demo.getByRole('button',{name:/Siguiente →/}).click();
+    await demo.getByRole('button',{name:/Ver domicilios/}).last().click();
+    await demo.getByRole('button',{name:/4 servicios/}).first().click();
+    await demo.getByRole('button',{name:/Mis servicios/}).last().click();
+    await demo.getByRole('button',{name:/Línea 700033/}).click();
+    await demo.locator('.sim-body').filter({hasText:/^Prueba visual 700033/}).waitFor();
     await demo.close();
     await btn('Guardar borrador').click();
     await page.waitForURL(/version=/);

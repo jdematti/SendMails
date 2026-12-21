@@ -50,6 +50,7 @@ trait BotFlowExecution
                     $items=[];
                     foreach ($n['links'] as $link) {
                         $dest=$flow['nodes'][$link['to']];
+                        if ($id==='root' && empty($s['multiple']) && $dest['type']==='action' && $dest['action']==='lines') continue;
                         if ($dest['active']??true) $items[$link['key']]=BotFlow::label($dest);
                     }
                     return $type==='menu'?['text'=>$text,'items'=>$items,'open'=>$flow['texts']['open']??'Ver opciones']:

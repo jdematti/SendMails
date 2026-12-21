@@ -80,7 +80,11 @@ final class BotRuntime
         }
         if (!empty($reply['items'])) {
             $rows=[];
-            foreach ($reply['items'] as $key=>$label) $rows[]=['id'=>(string)$key,'title'=>"$key. $label"];
+            foreach ($reply['items'] as $key=>$label) {
+                $row=['id'=>(string)$key,'title'=>is_numeric($key)?"$key. $label":$label];
+                if (isset($reply['details'][$key])) $row['description']=$reply['details'][$key];
+                $rows[]=$row;
+            }
             return WhatsAppBusinessService::sendInboxMessage($wa,$phone,'interactive',[
                 'type'=>'list','body'=>['text'=>$reply['text']],
                 'action'=>['button'=>$reply['open']??'Ver opciones','sections'=>[['title'=>'Menú','rows'=>$rows]]]]);
@@ -171,11 +175,7 @@ final class BotRuntime
                     $wa=Settings::whatsapp($b);
                     if ($msg['receiver']!==$wa['phone_number_id'] || abs(time()-$msg['ts'])>900) throw new RuntimeException('Mensaje vencido');
                     if ($session && $session['age']<$cfg['timeout']*60) $s=json_decode($session['data'],true,512,JSON_THROW_ON_ERROR);
-                    $bot=new WhatsAppBot(new BotAccounts($b),$cfg,$phone,static function($mail,$code) use ($b,$phone) {
-                        $count=self::sql("SELECT COUNT(*) FROM dbo.SendMail_BotQueue WHERE branch_id=? AND phone=? AND status='otp' AND created>DATEADD(minute,-30,SYSDATETIME())",[$b,$phone])->fetchColumn();
-                        if ($count>=3) throw new RuntimeException('Límite de códigos');
-                        MailerService::sendCustom(Settings::smtp($b),$mail,'','Código de verificación',"<p>Tu código para WhatsApp es <strong>$code</strong>. Vence en 5 minutos. Si no lo pediste, ignorá este correo.</p>");
-                    });
+                    $bot=new WhatsAppBot(new BotAccounts($b),$cfg,$phone);
                     try {
                         $reply=$bot->reply($s,$msg['input'],$msg['media']);
                         if (isset($reply['pdf'])) $path=self::pdf($b,$reply['pdf']);
@@ -192,14 +192,13 @@ final class BotRuntime
                         isset($reply['proof'])=>'proof',
                         isset($reply['pdf'])=>'pdf',
                         isset($reply['handoff'])=>'human',
-                        ($s['step']??'')==='otp' && !$s['tries']=>'otp',
                         default=>'sent'
                     };
                     if ($status==='proof') $reply['text']="Comprobante recibido · Seguimiento #{$job['id']}. Pendiente de verificación.\n".$reply['text'];
                     foreach (WhatsAppBot::messages($reply) as $part) {
                         $provider=self::deliver($wa,$phone,$part,$path);
                         $body=$part['text'];
-                        foreach ($part['items']??[] as $k=>$v) $body.="\n$k. $v";
+                        foreach ($part['items']??[] as $k=>$v) $body.="\n".(is_numeric($k)?"$k. ":'').$v;
                         foreach ($part['buttons']??[] as $title) $body.="\n".$title;
                         self::sql("INSERT dbo.SendMail_WhatsAppReplies(branch_id,phone,user_id,body,provider_id,attachment_name,attachment_type)
                             VALUES(?,?,0,?,?,?,?)",[$b,$phone,$body,$provider,$path?WhatsAppBot::filename($reply):null,$path?'document':null]);

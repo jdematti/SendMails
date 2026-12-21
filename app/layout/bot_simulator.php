@@ -3,8 +3,9 @@ if (!isset($demo,$hidden)) exit;
 $preview=$preview??false;
 $step=$demo['state']['step']??'start';
 $shortcuts=match($step){
-    'line'=>$real?[]:['123456'=>'123456 · Con deuda','654321'=>'654321 · Al día'],
+    'line'=>$real?[]:['30123456'=>'DNI · 2 servicios','28456789'=>'DNI · 1 servicio','30712345671'=>'CUIT · 154 servicios','123456'=>'123456 · Con deuda','654321'=>'654321 · Al día'],
     'start'=>['Hola'=>'Hola'],
+    'selector'=>['TODOS'=>'Ver todos','ASESOR'=>'Asesor'],
     'proof'=>['ADJUNTO'=>'Adjuntar comprobante','MENÚ'=>'Menú'],
     'pdf'=>['ÚLTIMA'=>'Última','PENDIENTES'=>'Pendientes','TODAS'=>'Todas','MENÚ'=>'Menú'],
     'plans'=>['SOLICITAR'=>'Solicitar convenio','MENÚ'=>'Menú'],
@@ -25,7 +26,7 @@ if (!empty($demo['state']['more']) && in_array($step,['debt','history','pdf','pa
 <a href="whatsapp_bot.php?source=branch<?= $preview?'&amp;preview=1':'' ?>#simulador" <?= $real?'aria-current="page"':'' ?>>Datos de la sucursal</a>
 </nav>
 <?php endif ?>
-<p class="sim-info"><?= $real?'Solo lectura · '.e(BranchRepository::selected()['name']).' · Sin WhatsApp ni correos. Ingresá una línea de la sucursal.':'Vista de cliente · Datos ficticios, sin envíos' ?></p>
+<p class="sim-info"><?= $real?'Solo lectura · '.e(BranchRepository::selected()['name']).' · Sin WhatsApp ni correos. Ingresá DNI, CUIT o línea. Acceso de operador.':'Vista de cliente · Datos ficticios, sin envíos' ?></p>
 <?php if ($real && defined('SENDMAILS_LOCAL_FIXTURE')): ?><p class="sim-info">Entorno de prueba aislado. Solo datos ficticios, sin acceso comercial.</p><?php endif ?>
 <?php if ($real && !$canDownload): ?><p>La descarga requiere el permiso de exportar facturas.</p><?php endif ?>
 <div class="sim-views" role="group" aria-label="Vista del chat">
@@ -108,12 +109,12 @@ if (!empty($demo['state']['more']) && in_array($step,['debt','history','pdf','pa
 <?php else: ?>
 <div class="sim-foot">
 <?php if ($shortcuts): ?><div class="sim-chips<?= in_array($step,['proof','line','start'],true)?'':' sim-rich' ?>"><?php foreach($shortcuts as $key=>$value): ?><button name="choice" value="<?= e((string)$key) ?>"><?= e($value) ?></button><?php endforeach ?></div><?php endif ?>
-<div class="sim-compose"><input name="input" aria-label="Mensaje" placeholder="<?= $real && $step==='line'?'Número de línea':'Mensaje' ?>" maxlength="120" autocomplete="off" <?= $step==='line'?'inputmode="numeric"':'' ?>>
+<div class="sim-compose"><input name="input" aria-label="Mensaje" placeholder="<?= $step==='line'?'DNI o CUIT':'Mensaje' ?>" maxlength="120" autocomplete="off" <?= $step==='line'?'inputmode="numeric"':'' ?>>
 <button type="submit" aria-label="Enviar mensaje"><svg width="23" height="23" viewBox="0 0 24 24" fill="currentColor"><path d="M3 3 23 12 3 21 5 13 16 12 5 11Z"/></svg></button></div></div>
 <?php endif ?>
 <?php if(!empty($msg['items'])): ?>
-<div class="sim-overlay" hidden><div role="dialog" aria-modal="true" aria-label="Menú" class="sim-sheet"><div class="sim-title"><button type="button" aria-label="Cerrar menú">×</button>Menú</div>
-<div class="sim-list"><?php foreach ($msg['items'] as $key=>$item): ?><button name="choice" value="<?= (int)$key ?>"><span><?= (int)$key ?></span><?= e($item) ?></button><?php endforeach ?></div>
+<div class="sim-overlay" hidden><div role="dialog" aria-modal="true" aria-label="<?= e($msg['open']??'Menú') ?>" class="sim-sheet"><div class="sim-title"><button type="button" aria-label="Cerrar menú">×</button><?= e($msg['open']??'Menú') ?></div>
+<div class="sim-list"><?php foreach ($msg['items'] as $key=>$item): ?><button name="choice" value="<?= e((string)$key) ?>"><?php if(is_numeric($key)): ?><span><?= (int)$key ?></span><?php endif ?><div><?= e($item) ?><?php if(isset($msg['details'][$key])): ?><small style="display:block;color:#52646d;margin-top:3px"><?= e($msg['details'][$key]) ?></small><?php endif ?></div></button><?php endforeach ?></div>
 </div></div>
 <?php endif ?>
 </form>

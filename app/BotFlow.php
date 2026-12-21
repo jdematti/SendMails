@@ -10,11 +10,16 @@ final class BotFlow
     public const VARS=['nombre','linea','deuda_vencida','deuda_a_vencer','deuda_total','servicio','convenios','respuesta'];
     public const ACTIONS=['debt','pdf','plans','history','methods','payment','service','lines'];
     public const TEXTS=[
+        'document'=>'🪪 Ingresá el DNI o CUIT del titular, con o sin puntos y guiones.',
+        'invalidDocument'=>'No pudimos validar el documento con este celular. Revisá los datos o pedí ayuda a un asesor.',
+        'searchService'=>'Buscá escribiendo una calle o el número de línea. También podés elegir de la lista.',
+        'addresses'=>'📍 Elegí un domicilio para ver sus servicios.', 'openAddresses'=>'Ver domicilios',
+        'openServices'=>'Mis servicios','noService'=>'No hay coincidencias. Probá con otra calle o línea.',
         'summary'=>"🧾 *Resumen de tu cuenta*\nLínea {{linea}}\n\n🔴 Vencido: {{deuda_vencida}}\n🟡 A vencer: {{deuda_a_vencer}}\n\n*Total pendiente: {{deuda_total}}*",
         'invoice'=>"📄 *Factura {{factura}}*\nEmisión: {{emision}}\nVencimiento: {{vencimiento}}\n{{estado}}\n\n*Importe: {{importe}}*",
         'plan'=>'🤝 *Convenio {{convenio}}*','quota'=>"{{estado}} *Cuota {{cuota}}*\nVto. {{vencimiento}} · {{importe}}",
         'balance'=>'💰 *Saldo pendiente: {{saldo}}*','download'=>'Descargar PDF','back'=>'Menú','more'=>'Más',
-        'continue'=>'Continuar','lines'=>'Elegí una línea por posición','paid'=>'✅ Tus facturas pagadas',
+        'continue'=>'Continuar','lines'=>'📍 ¿Qué servicio querés consultar?','paid'=>'✅ Tus facturas pagadas',
         'noPayments'=>'Todavía no hay pagos registrados para esta línea.',
         'noDebt'=>'✅ Sin importes pendientes en tus facturas autorizadas y convenios vigentes.',
         'noPlan'=>'No tenés convenios vigentes para esta línea.',
@@ -56,7 +61,7 @@ final class BotFlow
         foreach ($flow['texts'] as $key=>$value) {
             if (!isset(self::TEXTS[$key]) || !is_string($value) || !trim($value)) throw new DomainException('Revisá los textos del bot.');
             if (!$strict) continue;
-            self::checkText($value,self::FIELDS[$key]??[],isset(self::FIELDS[$key])?($key==='quota'?85:300):(in_array($key,['download','back','more','request','open','continue'],true)?20:400),$key);
+            self::checkText($value,self::FIELDS[$key]??[],isset(self::FIELDS[$key])?($key==='quota'?85:300):(in_array($key,['download','back','more','request','open','continue','openServices','openAddresses'],true)?20:400),$key);
             foreach (self::FIELDS[$key]??[] as $field)
                 if (!str_contains($value,'{{'.$field.'}}')) throw new DomainException("$key · Falta {{$field}}.");
         }

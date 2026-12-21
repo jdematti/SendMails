@@ -4,15 +4,16 @@ require_once __DIR__.'/BotAccounts.php';
 
 require_once __DIR__.'/BotFlow.php';
 require_once __DIR__.'/BotFlowExecution.php';
+require_once __DIR__.'/BotServiceSelector.php';
 final class WhatsAppBot
 {
-    use BotFlowExecution;
+    use BotFlowExecution, BotServiceSelector;
     public const MENU=[1=>'Consultar deuda',2=>'Descargar facturas',3=>'Convenios de pago',4=>'Historial de pagos',
-        5=>'Medios de pago',6=>'Informar un pago',7=>'Estado del servicio',8=>'Cambiar de línea',9=>'Hablar con un asesor',0=>'Finalizar atención'];
+        5=>'Medios de pago',6=>'Informar un pago',7=>'Estado del servicio',8=>'Cambiar de servicio',9=>'Hablar con un asesor',0=>'Finalizar atención'];
     public const DEFAULTS=['mode'=>'off','pilot'=>'','welcome'=>'¡Hola! 👋 Soy el asistente virtual.',
         'methods'=>'Consultá con un asesor para conocer los medios de pago.','hours'=>'','timeout'=>15,
         'handoff'=>'Te derivamos a un asesor.','order'=>'1234567890'];
-    public function __construct(private BotAccounts $accounts,private array $cfg,private string $phone,private Closure $otp) {}
+    public function __construct(private BotAccounts $accounts,private array $cfg,private string $phone,private bool $operator=false) {}
 
     // El simulador y el transporte de Meta consumen la misma secuencia.
     public static function messages(array $reply): array
@@ -55,18 +56,9 @@ final class WhatsAppBot
     {
         if (isset($this->cfg['flow'])) return $this->enterFlow($s,'root');
         $items=[];
-        foreach (str_split($this->cfg['order']) as $key) $items[$key]=self::MENU[$key];
+        foreach (str_split($this->cfg['order']) as $key) if ($key!=='8' || !empty($s['multiple'])) $items[$key]=self::MENU[$key];
         return ['text'=>"📱 Línea {$s['line']}\n¿Qué querés consultar hoy?\n\nElegí una opción o escribí su número. Para hablar con alguien, escribí ASESOR.",
             'items'=>$items];
-    }
-
-    private const OTP_BUTTONS=['OTP_UNKNOWN'=>'No lo reconozco','ASESOR'=>'Hablar con un asesor'];
-
-    private static function maskedEmail(string $email): string
-    {
-        $at=strrpos($email,'@');
-        $visible=min(2,max(0,$at-1));
-        return substr($email,0,$visible).'***'.substr($email,$at);
     }
 
     private function handoff(array &$s,string $reason): array
@@ -122,51 +114,21 @@ final class WhatsAppBot
             $s=[];
             return ['text'=>$this->cfg['flow']['texts']['close']??BotFlow::TEXTS['close']];
         }
-        if ($step==='otp' && in_array($cmd,['OTP_UNKNOWN','NO LO RECONOZCO','NO RECONOZCO ESTE CORREO'],true))
-            return $this->handoff($s,'Correo no reconocido por el cliente');
-        if ($cmd==='ASESOR' || ($step==='otp' && $cmd==='HABLAR CON UN ASESOR') || ($cmd==='9' && !$reserved)) return $this->handoff($s,'Solicitud de atención');
-        if ($step==='start') {
+        if ($cmd==='ASESOR' || ($cmd==='9' && !$reserved && $step!=='selector')) return $this->handoff($s,'Solicitud de atención');
+        $t=($this->cfg['flow']['texts']??[])+BotFlow::TEXTS;
+        if ($step==='start' || $step==='otp' || ($s['verified']??'')==='email') {
             $s=['step'=>'line'];
-            if (!preg_match('/^\d{3,20}$/D',$cmd)) return ['text'=>$this->cfg['welcome']."\n\n¿Con qué línea te ayudo? Ingresá el número sin espacios.\n\nSi preferís hablar con alguien, escribí ASESOR."];
+            if ($step!=='start' || !ctype_digit(self::digits($cmd))) {
+                $welcome=$this->cfg['welcome']."\n\n".$t['document'];
+                return ['text'=>$welcome]+(mb_strlen($welcome)<=1024?['buttons'=>['ASESOR'=>'Hablar con un asesor']]:[]);
+            }
             $step='line';
         }
-        if ($step==='line') {
-            $owner=preg_match('/^\d{3,20}$/D',$cmd)?$this->accounts->owner($cmd):null;
-            if (!$owner) {
-                $s['tries']=($s['tries']??0)+1;
-                if ($s['tries']>=3) return $this->handoff($s,'Identificación pendiente');
-                return ['text'=>'No pudimos validar la línea. Ingresá el número o escribí ASESOR.'];
-            }
-            $s=['step'=>'menu','line'=>$cmd,'client'=>$owner['client']];
-            if (WhatsAppPhone::normalize((string)$owner['mobile'])!==$this->phone) {
-                if (!filter_var($owner['email'],FILTER_VALIDATE_EMAIL)) return $this->handoff($s,'Validación manual');
-                $code=(string)random_int(100000,999999);
-                ($this->otp)($owner['email'],$code);
-                $s+=['contact'=>hash('sha256',$owner['email']),'hash'=>password_hash($code,PASSWORD_DEFAULT),'until'=>time()+300,'tries'=>0];
-                $s['step']='otp';
-                $masked=self::maskedEmail($owner['email']);
-                return ['text'=>"🔐 Enviamos un código al correo registrado del titular: $masked\n\nIngresá los 6 dígitos acá. El código vence en 5 minutos.",
-                    'buttons'=>self::OTP_BUTTONS];
-            }
-            $s['verified']='phone';
-            return $this->menu($s);
-        }
+        if ($step==='line') return $this->identify($s,$cmd,$t);
         $owner=$this->accounts->owner($s['line']);
-        if (!$owner || $owner['client']!==$s['client'] ||
-            (isset($s['contact']) && !hash_equals($s['contact'],hash('sha256',(string)$owner['email']))) ||
-            (($s['verified']??'')==='phone' && WhatsAppPhone::normalize((string)$owner['mobile'])!==$this->phone))
+        if (!$owner || !$this->sameDocument($s,$owner) || (!$owner['active'] && empty($s['directInactive'])) || $owner['client']!==$s['client'] || !$this->authorized($owner))
             return $this->handoff($s,'Revalidar titularidad');
-        if ($step==='otp') {
-            if (time()>$s['until']) return $this->handoff($s,'Código vencido');
-            if (!password_verify($cmd,$s['hash'])) {
-                if (++$s['tries']>=3) return $this->handoff($s,'Validación pendiente');
-                return ['text'=>'Código incorrecto. Volvé a intentarlo.','buttons'=>self::OTP_BUTTONS];
-            }
-            unset($s['hash'],$s['tries'],$s['until']);
-            $s['verified']='email';
-            $s['step']='menu';
-            return $this->menu($s);
-        }
+        if ($step==='selector') return $this->serviceList($s,$owner,$cmd,$t);
         if (empty($s['verified'])) return $this->handoff($s,'Identidad pendiente');
         if (in_array($cmd,['MENU','VOLVER'],true)) {
             unset($s['downloads']);
@@ -197,15 +159,7 @@ final class WhatsAppBot
             $cmd='';
         }
         $choice=$s['choices'][$cmd]??null;
-        if ($step==='lines') {
-            $lines=$this->accounts->lines($s['client']);
-            if ($choice!==null && in_array($choice,$lines,true) && ($this->accounts->owner($choice)['client']??null)===$s['client']) {
-                $s['line']=$choice;
-                $s['step']='menu';
-                return $this->menu($s);
-            }
-            return $this->page($s,array_combine($lines,$lines),$t['lines'],true);
-        }
+        if ($step==='lines') return $this->serviceList($s,$owner,'',$t);
         if ($step==='methods' || $step==='service') {
             $s['step']='menu';
             return ['text'=>($step==='methods'?$this->cfg['methods']:('Línea '.($owner['active']?'activa':'inactiva').($owner['blocked']?' · Bloqueo de banda ancha registrado.':'')))."\nEscribí MENÚ para volver."];

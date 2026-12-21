@@ -95,7 +95,7 @@
     function render(){
         draw();inspector.replaceChildren();
         const n=nodes[selected], main=selected==='root';
-        inspector.append(el('strong',main?'Inicio · después de identificar la línea':'Editar bloque'));
+        inspector.append(el('strong',main?'Inicio · después de validar DNI o CUIT y elegir servicio':'Editar bloque'));
         field(inspector,'Nombre',n,'name');
         if(!main){
             field(inspector,'Ícono',n,'icon');
@@ -188,7 +188,7 @@
         }
         changed();reveal(id);note('Bloque nuevo. Para conectarlo, seleccioná el menú de origen y elegí el destino.');
     });
-    const names={continue:'Continuar',lines:'Selección de línea',paid:'Historial',noPayments:'Sin pagos',noDebt:'Sin deuda',noPlan:'Sin convenio',proof:'Comprobante',payment:'Informar pago',pdf:'Listado de facturas',summary:'Resumen de deuda',invoice:'Factura',plan:'Convenio',quota:'Cuota',balance:'Saldo del convenio',download:'Descarga',back:'Menú',more:'Más',request:'Solicitud de convenio',open:'Abrir lista',close:'Despedida'};
+    const names={document:'Ingreso · DNI o CUIT',invalidDocument:'Identificación fallida',searchService:'Buscar por domicilio o línea',addresses:'Selección de domicilio',openAddresses:'Botón de domicilios',openServices:'Botón de servicios',noService:'Sin coincidencias',continue:'Continuar',lines:'Selección de servicio',paid:'Historial',noPayments:'Sin pagos',noDebt:'Sin deuda',noPlan:'Sin convenio',proof:'Comprobante',payment:'Informar pago',pdf:'Listado de facturas',summary:'Resumen de deuda',invoice:'Factura',plan:'Convenio',quota:'Cuota',balance:'Saldo del convenio',download:'Descarga',back:'Menú',more:'Más',request:'Solicitud de convenio',open:'Abrir lista',close:'Despedida'};
     $('#bf-texts').append(el('small','Conservá las variables de cada texto. Los botones admiten hasta 20 caracteres.'));
     for(const [key,title] of Object.entries(names))field($('#bf-texts'),title,graph.texts,key,['summary','invoice','plan','quota','balance','close','pdf','proof','noDebt'].includes(key)?'area':null);
     window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});

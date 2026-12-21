@@ -13,7 +13,16 @@ $flow['nodes']+=[
     'answer'=>['type'=>'message','name'=>'Detalle','text'=>'{{dato_motivo}} · {{deuda_total}}','next'=>'n1']
 ];
 BotFlow::validate($flow);
-$trial=new WhatsAppBot(new BotDemo(0),['flow'=>$flow,'version'=>4]+WhatsAppBot::DEFAULTS,$phone,static function(){throw new Exception('OTP');});
+$trial=new WhatsAppBot(new BotDemo(0),['flow'=>$flow,'version'=>4]+WhatsAppBot::DEFAULTS,$phone);
+$st=[];
+$flowTest=$flow;
+$flowTest['texts']['document']='Ingresá tu documento de prueba';
+$flowTest['texts']['openServices']='Elegir servicio';
+$custom=new WhatsAppBot(new BotDemo(0),['flow'=>$flowTest]+WhatsAppBot::DEFAULTS,$phone);
+botCheck(str_contains($custom->reply($st,'Hola')['text'],'documento de prueba'),'Personalización de ingreso');
+botCheck($custom->reply($st,'30123456')['open']==='Elegir servicio','Personalización del selector');
+$custom->reply($st,'1');
+botCheck(isset($custom->reply($st,'8')['details']),'Cambio de servicio desde el constructor');
 $st=[];
 botCheck($trial->reply($st,'123456')['text']==='Hola Alex · 123456','Variables tras identificación');
 botCheck($trial->reply($st,'1')['buttons'][1]==='Consulta','Submenú');

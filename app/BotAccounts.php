@@ -15,15 +15,21 @@ class BotAccounts
     public function owner(string $line): ?array
     {
         $rows = $this->rows("SELECT TOP 2 RTRIM(c.OId) client, RTRIM(COALESCE(NULLIF(c.Empresa,''),c.Apellidos,'')) customer, RTRIM(c.TelMovil) mobile,
-            RTRIM(c.DirEMail) email, l.Activo active, l.BloqueadoBA blocked
+            c.DNI dni, c.CUIT cuit, l.Activo active, l.BloqueadoBA blocked
             FROM Lineas l JOIN Clientes c ON c.OId COLLATE Modern_Spanish_CI_AS=l.Oid_Cliente COLLATE Modern_Spanish_CI_AS
             WHERE l.SNB_asignado=?", [$line]);
         return count($rows)===1 && trim($rows[0]['client'])!=='' ? $rows[0] : null;
     }
 
-    public function lines(string $client): array
+    public function services(string $field,string $value): array
     {
-        return array_column($this->rows('SELECT DISTINCT RTRIM(SNB_asignado) line FROM Lineas WHERE Oid_Cliente=? ORDER BY line',[$client]),'line');
+        $column=match($field){'dni'=>'c.DNI','cuit'=>'c.CUIT','client'=>'c.OId'};
+        $key=$field==='client'?$column:"REPLACE(REPLACE(REPLACE($column,'.',''),'-',''),' ','')";
+        return $this->rows("SELECT RTRIM(c.OId) client,RTRIM(c.TelMovil) mobile,RTRIM(l.SNB_asignado) line,
+            l.Calle street,l.Nro number,l.Piso floorNo,l.Departamento unit,l.Localidad city,
+            l.ServicioTE te,l.ServicioBA ba
+            FROM Lineas l JOIN Clientes c ON c.OId COLLATE Modern_Spanish_CI_AS=l.Oid_Cliente COLLATE Modern_Spanish_CI_AS
+            WHERE l.Activo=1 AND $key=? ORDER BY l.Calle,l.Nro,l.SNB_asignado",[$value]);
     }
 
     public function canDownload(string $client,string $line,string $invoice): bool
@@ -169,9 +175,28 @@ final class BotDemo extends BotAccounts
 {
     public function owner(string $line): ?array
     {
-        return in_array($line,['123456','654321'],true)?['client'=>'demo','customer'=>'Alex','mobile'=>'5491112345678','email'=>'','active'=>1,'blocked'=>0]:null;
+        if (in_array($line,['123456','654321'],true)) $client='demo';
+        elseif ($line==='456789') $client='single';
+        elseif (ctype_digit($line) && (int)$line>=700001 && (int)$line<=700154) $client='large';
+        else return null;
+        return ['client'=>$client,'customer'=>'Alex','mobile'=>'5491112345678','active'=>1,'blocked'=>0,
+            'dni'=>match($client){'demo'=>'30123456','single'=>'28456789',default=>''},'cuit'=>$client==='large'?'30712345671':''];
     }
-    public function lines(string $client): array { return ['123456','654321']; }
+
+    public function services(string $field,string $value): array
+    {
+        $rows=[];
+        foreach (array_merge(['123456','654321','456789'],range(700001,700154)) as $i=>$line) {
+            $line=(string)$line;
+            $o=$this->owner($line);
+            if ($o[$field]!==$value) continue;
+            if ($i>=3) $i=intdiv($i-3,4);
+            $rows[]=$o+['line'=>$line,'street'=>['San Martín','Belgrano','Rivadavia'][$i%3],
+                'number'=>123+$i,'city'=>'Olavarría','te'=>$i%2,'ba'=>1];
+        }
+        return $rows;
+    }
+
     public function account(string $client,string $line): array
     {
         $f=['issued'=>'2026-10-01','number'=>'0001','authorized'=>1,'due'=>'2026-10-10','second'=>'2026-10-20','firstAmount'=>100,'secondAmount'=>110,'paid'=>'2026-10-06'];

@@ -16,7 +16,7 @@ $real=query_string('source')==='branch';
 require __DIR__.'/app/layout/bot_flow_request.php';
 $sourceQuery=$real?'?source=branch':'';
 if ($preview) $sourceQuery.=$real?'&preview=1':'?preview=1';
-$demoKey='bot_chat_'.(int)Auth::currentUser()['id'].'_'.$b.($real?'_branch':'_demo').($preview?'_preview':'');
+$demoKey='bot_chat_doc_'.(int)Auth::currentUser()['id'].'_'.$b.($real?'_branch':'_demo').($preview?'_preview':'');
 if ($real && (!$canRead || empty(BranchRepository::selected()['is_active']))) {
     unset($_SESSION[$demoKey]);
     http_response_code(403);
@@ -25,8 +25,8 @@ if ($real && (!$canRead || empty(BranchRepository::selected()['is_active']))) {
 if (isset($_SESSION[$demoKey]) && ($_SESSION[$demoKey]['version']??0)!==($cfg['version']??0)) unset($_SESSION[$demoKey]);
 if ($real && time()-($_SESSION[$demoKey]['updated']??0)>$cfg['timeout']*60) unset($_SESSION[$demoKey]);
 $accounts=$real?new BotAccounts($b):new BotDemo(0);
-$bot=new WhatsAppBot($accounts,$cfg,$real?'':'5491112345678',static function(){throw new LogicException();});
-$turn=static function(array &$demo,string $input) use ($bot,$accounts,$real,$canDownload):void {
+$bot=new WhatsAppBot($accounts,$cfg,$real?'':'5491112345678',$real);
+$turn=static function(array &$demo,string $input) use ($bot,$cfg,$real,$canDownload):void {
     $last=$demo['log']?end($demo['log']):[];
     $label=$last['items'][$input]??$last['buttons'][$input]??$input;
     $state=&$demo['state'];
@@ -36,19 +36,7 @@ $turn=static function(array &$demo,string $input) use ($bot,$accounts,$real,$can
     }
     $demo['updated']=time();
     try {
-        $command=$input;
-        // Solo en la sesión del operador. El webhook mantiene su verificación de identidad.
-        if ($real && in_array($state['step']??'start',['line','start'],true) && preg_match('/^\d{3,20}$/D',$input)) {
-            $owner=$accounts->owner($input);
-            if (!$owner) {
-                $demo['log'][]=['sent'=>$input,'time'=>date('H:i'),'text'=>'La línea no existe o tiene más de un titular en esta sucursal. Verificá el número.'];
-                $demo['log']=array_slice($demo['log'],-30);
-                return;
-            }
-            $state=['step'=>'menu','line'=>$input,'client'=>$owner['client'],'verified'=>'operator'];
-            $command='MENU';
-        }
-        $reply=$bot->reply($state,$command,$input==='ADJUNTO'?['id'=>'demo','mime_type'=>'application/pdf']:[]);
+        $reply=$bot->reply($state,$input,$input==='ADJUNTO'?['id'=>'demo','mime_type'=>'application/pdf']:[]);
         if ($real && isset($reply['pdf'])) {
             $reply['ticket']=bin2hex(random_bytes(16));
             $reply['line']=$state['line'];
@@ -57,7 +45,7 @@ $turn=static function(array &$demo,string $input) use ($bot,$accounts,$real,$can
         if ($real && isset($reply['handoff'])) $reply['text'].="\nSolo simulación. No se generó ninguna solicitud.";
     } catch (Throwable $error) {
         $state=['step'=>'line'];
-        $reply=['text'=>'No se pudo consultar la sucursal. Verificá la conexión e ingresá la línea nuevamente.'];
+        $reply=['text'=>'No se pudo consultar la sucursal. Verificá la conexión e ingresá el documento nuevamente.'];
     }
     $demo['log'][]=['sent'=>$label,'time'=>date('H:i')]+$reply;
     $demo['log']=array_slice($demo['log'],-30);
@@ -146,7 +134,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     header('Location: whatsapp_bot.php'.($action==='save'?'?saved=1':$sourceQuery.'#simulador'));
     exit;
 }
-$labels=['pending'=>'En cola','incident'=>'Incidencias','human'=>'Derivaciones','proof'=>'Comprobantes','pdf'=>'PDF enviados','sent'=>'Respuestas','otp'=>'Verificaciones','failed'=>'Errores','skipped'=>'Omitidos'];
+$labels=['pending'=>'En cola','incident'=>'Incidencias','human'=>'Derivaciones','proof'=>'Comprobantes','pdf'=>'PDF enviados','sent'=>'Respuestas','failed'=>'Errores','skipped'=>'Omitidos'];
 $stats=BotRuntime::sql('SELECT status,COUNT(*) total FROM dbo.SendMail_BotQueue WHERE branch_id=? AND created>=DATEADD(day,-30,SYSDATETIME()) GROUP BY status',[$b])->fetchAll(PDO::FETCH_KEY_PAIR);
 $filter=query_string('filter');
 $jobs=BotRuntime::sql("SELECT TOP 100 id,phone,line,invoice,status,note,created FROM dbo.SendMail_BotQueue WHERE branch_id=? AND status IN ('proof','incident','human','failed') AND (?='' OR status=?) ORDER BY id DESC",[$b,$filter,$filter])->fetchAll(PDO::FETCH_ASSOC);
