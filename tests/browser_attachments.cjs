@@ -29,6 +29,14 @@ function samplePdf() {
         const attachmentRequests=[];page.on('request',r=>{if(r.url().includes('attachment_preview.php'))attachmentRequests.push(r);});
         const posts=[];page.on('request',r=>{if(r.method()==='POST')posts.push(r);});
         await page.goto('http://127.0.0.1:8765/template_edit.php');
+        // El encabezado consulta plantillas al cargar. Verificar ese POST antes de aislar la acción del usuario.
+        for (const request of posts.splice(0)) {
+            assert.equal(request.url(),new URL('whatsapp_template_status.php',page.url()).href);
+            const expected=await page.locator('#wa-template-notices').evaluate(el=>({
+                action:'poll',csrf_token:el.dataset.csrf,branch_id:Number(el.dataset.branch),edit_id:''
+            }));
+            assert.deepEqual(request.postDataJSON(),expected);
+        }
         await page.locator('#name').fill('Adjuntos con vista previa');await page.locator('#subject').fill('Vista previa fixture');
         const files=[{name:'promoción.pdf',mimeType:'application/pdf',buffer:samplePdf()},
             {name:'logo.png',mimeType:'image/png',buffer:fs.readFileSync(path.join(root,'favicon.png'))},
