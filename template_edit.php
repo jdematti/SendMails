@@ -17,6 +17,7 @@ $template = [
     'html_body' => '',
     'is_active' => 1,
 ];
+$htmlOnly = query_string('mode') === 'html';
 $sourceTemplates = [];
 $sourceTemplateName = '';
 $error = '';
@@ -35,7 +36,7 @@ try {
         }
         $template = $found;
     } else {
-        $sourceTemplates = TemplateRepository::all(false);
+        if (!$htmlOnly) $sourceTemplates = TemplateRepository::all(false);
         if ($sourceId > 0) {
             $sourceTemplate = TemplateRepository::find($sourceId);
             if (!$sourceTemplate) {
@@ -51,7 +52,7 @@ try {
                 'is_active' => 1,
                 'attachments_json' => $sourceTemplate['attachments_json'] ?? null,
             ];
-        } else {
+        } elseif (!$htmlOnly && !$draftId) {
             $template['html_body'] = TemplateRepository::blankHtml();
         }
     }
@@ -100,7 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$_POST && (int) ($_SERVER['CONTENT
             TemplateDraft::store($draftContext, $template, (int) post_string('draft_revision'));
         }
         $uploadNotice = 'Contenido y adjuntos guardados en el borrador compartido #' . $draftContext['id'] . '.';
-        if (post_string('action') === 'save_draft') redirect('template_edit.php?draft=' . $draftContext['id']);
+        if (post_string('action') === 'save_draft') redirect('template_edit.php?draft=' . $draftContext['id'] . ($htmlOnly ? '&mode=html' : ''));
         if (post_string('action', 'save') === 'send_preview') {
             MailerService::sendTemplatePreview($previewEmail, (string) $template['subject'], (string) $template['html_body'], $id > 0 ? $id : null, $selectedAttachments);
             flash('success', 'Correo de prueba enviado correctamente a ' . $previewEmail . '.');
@@ -114,7 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$_POST && (int) ($_SERVER['CONTENT
                 $selectedAttachments
             ));
             flash('success', 'Plantilla guardada.');
-            redirect('template_edit.php?id=' . $savedId);
+            redirect('template_edit.php?id=' . $savedId . ($htmlOnly ? '&mode=html' : ''));
         }
     } catch (Throwable $e) {
         $error = $e->getMessage();
@@ -123,6 +124,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$_POST && (int) ($_SERVER['CONTENT
 
 $pageTitle = $id > 0 ? 'Editar plantilla' : 'Nueva plantilla';
 $pageSubtitle = $id > 0 ? 'Personalizá el mensaje, las imágenes y sus adjuntos.' : 'Creá una plantilla nueva o reutilizá una existente.';
+if (($id || $draftId || $sourceId) && !str_contains((string) $template['html_body'], 'data-sm-builder')) {
+    $htmlOnly = true;
+}
+if ($htmlOnly) {
+    $pageTitle = $id ? 'Editar plantilla HTML' : 'Nueva plantilla HTML';
+    $pageSubtitle = 'Completá el nombre y el asunto y pegá tu código HTML.';
+}
 require __DIR__ . '/app/layout/header.php';
 ?>
 
@@ -138,11 +146,11 @@ require __DIR__ . '/app/layout/header.php';
             <input type="hidden" name="draft_id" value="<?= (int) ($draftContext['id'] ?? 0) ?>">
             <input type="hidden" name="draft_revision" value="<?= (int) ($draftContext['revision'] ?? 0) ?>">
             <input type="hidden" name="base_version" value="<?= e((string) ($draftContext['base_version'] ?? '')) ?>">
-            <?php if ($id === 0): ?>
+            <?php if ($id === 0 && !$htmlOnly): ?>
                 <div class="field full template-source-field">
                     <label for="source_template_id">Crear desde plantilla existente</label>
                     <select id="source_template_id" data-template-source-select>
-                        <option value="">Plantilla en blanco</option>
+                        <option value="">Diseño predeterminado</option>
                         <?php foreach ($sourceTemplates as $sourceTemplate): ?>
                             <option value="<?= e((string) $sourceTemplate['id']) ?>"<?= selected((string) $sourceTemplate['id'], (string) $sourceId) ?>>
                                 <?= e($sourceTemplate['name']) ?> - <?= e($sourceTemplate['subject']) ?>
@@ -169,6 +177,14 @@ require __DIR__ . '/app/layout/header.php';
                 <p class="hint"><?= e(implode(' ', TEMPLATE_VARIABLES)) ?></p>
                 </details>
             </div>
+            <?php if ($htmlOnly): ?>
+                <div class="field full">
+                    <label for="html_body">Código HTML</label>
+                    <textarea id="html_body" name="html_body" class="code" rows="18" spellcheck="false" placeholder="Pegá tu HTML acá" data-html-editor required>
+<?= e($template['html_body']) ?></textarea>
+                    <p class="hint">Usá {{url_baja}} como destino de tu enlace de baja. Si falta, se agrega un enlace al final del correo.</p>
+                </div>
+            <?php else: ?>
             <div class="field full template-visual-builder" data-template-builder>
                 <div class="builder-head">
                     <div>
@@ -281,6 +297,7 @@ require __DIR__ . '/app/layout/header.php';
                     </div>
                 </div>
             </div>
+            <?php endif; ?>
             <div class="field full" id="campaignAttachments">
                 <label for="attachments">Archivos adjuntos</label>
                 <p class="hint">Se adjuntan a cada email de campaña que use esta plantilla. Hasta 5 archivos y 10 MB en total. Limite del servidor por archivo: <?= e((string) ini_get('upload_max_filesize')) ?>.</p>
@@ -302,16 +319,19 @@ require __DIR__ . '/app/layout/header.php';
                 <div id="selectedAttachments" aria-live="polite"></div>
                 <p class="hint">Podés revisar los archivos antes de guardar. Enviar prueba incluye los adjuntos seleccionados. Publicar aplica los cambios a las campañas nuevas; los envíos ya confirmados conservan sus adjuntos.</p>
             </div>
+            <?php if (!$htmlOnly): ?>
             <div class="field full advanced-html-field">
                 <details class="advanced-html-editor">
                     <summary>Editor HTML avanzado</summary>
                     <div class="advanced-html-body">
                         <label for="html_body">Código HTML</label>
-                        <textarea id="html_body" name="html_body" class="code" data-html-editor required><?= e($template['html_body']) ?></textarea>
+                        <textarea id="html_body" name="html_body" class="code" data-html-editor required>
+<?= e($template['html_body']) ?></textarea>
                         <p class="hint">Usalo solo si necesitás pegar o corregir el código.</p>
                     </div>
                 </details>
             </div>
+            <?php endif; ?>
             <div class="field full">
                 <label class="hint"><input type="checkbox" name="is_active" value="1"<?= checked((bool) $template['is_active']) ?>> Plantilla activa</label>
             </div>
@@ -335,7 +355,7 @@ require __DIR__ . '/app/layout/header.php';
     </div>
     <div class="card template-preview-card">
         <h2>Vista previa</h2>
-        <iframe sandbox="" class="preview-frame" data-template-preview srcdoc="<?= e(MailerService::renderCampaignHtml((string) $template['html_body'], [
+        <iframe sandbox="" class="preview-frame" data-template-preview srcdoc="<?= trim((string) $template['html_body']) === '' ? '' : e(MailerService::renderCampaignHtml((string) $template['html_body'], [
             'codigo_cliente' => '0001',
             'razon_social' => 'Cliente de ejemplo',
             'plan_contratado' => 'Plan Premium',
@@ -390,7 +410,7 @@ require __DIR__ . '/app/layout/header.php';
         });
     }
 
-    if (!editor || !list || !count || !preview || !window.DOMParser || !window.FileReader) return;
+    if (!editor || !preview) return;
 
     const fields = {};
     builderFields.forEach((field) => {
@@ -580,8 +600,18 @@ require __DIR__ . '/app/layout/header.php';
             previewWaitingForLoad = true;
             return;
         }
-        preview.setAttribute('srcdoc', renderVariables(editor.value || ''));
+        preview.setAttribute('srcdoc', editor.value.trim() ? renderVariables(editor.value) : '');
     };
+
+    if (!list || !count) {
+        let timer;
+        editor.addEventListener('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(syncPreview, 250);
+        });
+        return;
+    }
+    if (!window.DOMParser || !window.FileReader) return;
 
     const isLandscape = (image) => !image.width || !image.height || image.width >= image.height * 1.18;
     const imageRows = () => {
@@ -896,7 +926,7 @@ require __DIR__ . '/app/layout/header.php';
     })).filter((image) => image.src);
 
     usingGeneratedTemplate = (editor.value || '').trim() === '' || !!initialParsed.doc.querySelector('[data-sm-builder]');
-    if (usingGeneratedTemplate) {
+    if (!editor.value.trim()) {
         generateVisualTemplate();
     } else {
         syncPreview();

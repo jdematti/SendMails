@@ -132,7 +132,7 @@ final class TemplateRepository
 
     private static function normalizeRow(array $row): array
     {
-        foreach (['name', 'subject', 'html_body'] as $field) {
+        foreach (['name', 'subject'] as $field) {
             if (isset($row[$field])) {
                 $row[$field] = repair_mojibake((string) $row[$field]);
             }
