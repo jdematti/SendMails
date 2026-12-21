@@ -63,7 +63,8 @@
             button.type = 'button';
             if (table.dataset.export) button.dataset.exportButton = table.dataset.export;
             button.className = 'btn secondary small';
-            button.textContent = 'Exportar todo a XLSX';
+            button.textContent = table.dataset.export === 'batches' && document.getElementById('recipientResults')
+                ? 'Exportar resumen a XLSX' : 'Exportar todo a XLSX';
             button.addEventListener('click', () => download(table, button));
             (table.closest('.table-wrap') || table).before(button);
         });

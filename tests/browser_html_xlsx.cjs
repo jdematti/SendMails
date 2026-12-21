@@ -39,14 +39,14 @@ const path = require('node:path');
             ['/invoice_sends.php?limit=20', '[data-export-button="whatsapp"]'],
             ['/activity.php?kind=campaign', 'button:has-text("Exportar todo a XLSX")'],
             ['/templates.php', 'button:has-text("XLSX")'],
-            ['/activity.php?recipients=1', 'a[href*="export=xlsx"]'],
-            ['/activity.php?kind=campaign&channel=email&status=failed', 'a[href*="export=xlsx"]'],
+            ['/activity.php?recipients=1&page=2', '#recipientResults a[href*="export=xlsx"]'],
+            ['/activity.php?kind=campaign&channel=email&status=failed', '#recipientResults a[href*="export=xlsx"]'],
             ['/logs.php?email=qa', 'a[href*="export=xlsx"]'],
         ]) {
             await page.goto(url);
             assert.doesNotMatch(await page.locator('main').innerText(),/Â· filas visibles/);
             if (url==='/send.php') await page.waitForFunction(()=>document.querySelector('#pageInfo')?.textContent.includes('4.000'));
-            const expected = url.startsWith('/send.php') ? 4000 : url.startsWith('/activity') && selector.startsWith('a') ?
+            const expected = url.startsWith('/send.php') ? 4000 : selector.startsWith('#recipientResults') ?
                 Number((await page.locator('#recipientResults .section-heading .hint').innerText()).replace(/\D/g,'')) :
                 url.startsWith('/templates') ? await page.locator('table tbody tr').count() : -1;
             const [download] = await Promise.all([page.waitForEvent('download'), page.locator(selector).first().click()]);

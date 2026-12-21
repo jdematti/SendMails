@@ -16,6 +16,10 @@ $showRecipients = $filters['batch_id'] > 0 || $filters['status'] !== '' || query
 $pageTitle = $filters['batch_id'] ? 'Detalle del envío' : 'Seguimiento de envíos';
 $pageSubtitle = $filters['batch_id'] ? 'Consultá el resultado de cada destinatario.' : 'Elegí un envío para ver sus destinatarios y resultados.';
 $viewQuery = array_diff_key($filters, ['branch'=>true]) + ($showRecipients ? ['recipients'=>'1'] : []);
+$campaignOnly = !$canExportInvoices && $filters['kind'] === '';
+$detailExport = $canExportInvoices || $filters['kind'] === 'campaign' || $campaignOnly
+    ? 'activity.php?' . http_build_query(($campaignOnly ? ['kind'=>'campaign'] : []) + $viewQuery + ['export'=>'xlsx'])
+    : null;
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
@@ -48,10 +52,8 @@ if (!$fragment) {
     <?php if ($showRecipients): ?><input type="hidden" name="recipients" value="1"><?php endif; ?>
     <div class="actions"><button>Filtrar</button><a class="btn secondary" href="activity.php">Limpiar</a></div>
 </form></section>
-<?php if ($canExportInvoices || $filters['kind'] === 'campaign'): ?>
-    <a class="btn" href="activity.php?<?= e(http_build_query($viewQuery + ['export'=>'xlsx'])) ?>">Descargar detalle XLSX · todas las páginas</a>
-<?php elseif ($filters['kind'] === ''): ?>
-    <a class="btn" href="activity.php?<?= e(http_build_query(['kind'=>'campaign','export'=>'xlsx'] + $viewQuery)) ?>">Descargar detalle XLSX de campañas</a>
+<?php if (!$showRecipients && $detailExport): ?>
+    <a class="btn" href="<?= e($detailExport) ?>"><?= $campaignOnly ? 'Descargar detalle XLSX de campañas' : 'Descargar detalle XLSX · todas las páginas' ?></a>
 <?php endif; ?>
 <p class="hint" id="activityRefresh" role="status">Se actualiza automáticamente cada 10 segundos.</p>
 <div id="liveActivity">
@@ -78,7 +80,15 @@ if (!$fragment) {
     </tbody></table></div><?php if (count($batches) === 100 && !$filters['batch_id']): ?><p class="hint">Se muestran los 100 envíos más recientes. Usá los filtros o las opciones de administración para consultar más historial.</p><?php endif; ?></section>
 <?php endif; ?>
 <?php if ($showRecipients): ?>
-<section class="card" id="recipientResults"><div class="section-heading"><h2>Destinatarios y resultados</h2><span class="hint"><?= e(number_format($result['total'],0,',','.')) ?> resultados</span></div><div class="table-wrap bounded-table recipient-results" tabindex="0" aria-label="Destinatarios y resultados" data-scroll-key="recipients"><table data-xlsx="native">
+<section class="card" id="recipientResults">
+    <div class="section-heading"><h2>Destinatarios y resultados</h2><span class="hint"><?= e(number_format($result['total'],0,',','.')) ?> resultados</span></div>
+    <?php if ($detailExport): ?>
+        <div class="actions">
+            <a class="btn secondary small" href="<?= e($detailExport) ?>"><?= $campaignOnly ? 'Exportar destinatarios de campañas a XLSX' : 'Exportar destinatarios a XLSX' ?></a>
+            <span class="hint">Todas las páginas con los filtros aplicados</span>
+        </div>
+    <?php endif; ?>
+    <div class="table-wrap bounded-table recipient-results" tabindex="0" aria-label="Destinatarios y resultados" data-scroll-key="recipients"><table data-xlsx="native">
     <thead><tr><th>Cliente</th><th>Destino</th><th>Envío</th><th>Programado</th><th>Resultado</th></tr></thead><tbody>
     <?php foreach ($result['rows'] as $row): ?><tr><td><?= e($row['client_name']) ?></td><td><?= e($row['recipient']) ?><br><small><?= $row['channel']==='email' ? 'Email' : 'WhatsApp' ?></small></td>
         <td><?= e($row['name']) ?></td><td><?= e(format_datetime($row['scheduled_at'])) ?></td><td><?= e(ActivityRepository::label($row['status'])) ?><?= $row['is_test'] ? ' · PRUEBA' : '' ?>
