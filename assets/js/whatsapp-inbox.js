@@ -345,6 +345,7 @@
         const owner = Number(state.owner_id);
         const mine = owner === Number(root.dataset.user);
         byId('state').textContent = closed ? 'Cerrada' : (state.owner_name ? 'Responsable: ' + state.owner_name : 'Sin asignar');
+        if (!closed && state.bot_reason) byId('state').textContent += ' · ' + state.bot_reason;
         if (!closed && mine && !state.can_reply) {
             byId('state').append(' · La ventana de 24 horas para enviar texto libre venció.');
         }
@@ -520,8 +521,17 @@
         debounce = setTimeout(() => loadList().catch(e => showError(e.message)), 250);
     });
     branch.addEventListener('change', () => { updateAccountTitle(); loadList().catch(e => showError(e.message)); });
+    const target = /^#(\d+)-(\d+)$/.exec(location.hash);
+    if (target && Object.hasOwn(accountPhones, target[1])) {
+        branch.value = target[1];
+        search.value = target[2];
+        loadList().then(() => {
+            const match = [...list.querySelectorAll('.wa-chat')].find(el => el.title.includes('+' + target[2] + ' ·'));
+            match?.click();
+        }).catch(e => showError(e.message));
+    }
     const update = () => refresh().catch(e => showError(e.message));
-    update();
+    if (!target || !search.value) update();
     setInterval(() => { if (!document.hidden) update(); }, 8000);
     window.addEventListener('focus', update);
 })();

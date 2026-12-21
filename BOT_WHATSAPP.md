@@ -1,0 +1,112 @@
+# Bot de WhatsApp para SendMails
+
+## Alcance y activación
+
+El bot empieza desactivado en cada sucursal. El despliegue no debe habilitarlo automáticamente. El webhook recibe los mensajes y el worker existente procesa una entrada por sucursal y vuelta. Los tiempos de respuesta dependen de la frecuencia de ejecución de ese worker. Enviar mensajes desde el bot requiere la misma configuración de Meta que responder desde la bandeja.
+
+1. Respaldar la base central y desplegar todos los archivos juntos. Ejecutar la migración normal con `php migrate.php` en el entorno de destino. La versión es `20261219-1`. El control de versión de SendMails impide usar la aplicación con este código si falta la migración. Coordinar la actualización de todas las instancias que compartan la base central. El proceso agrega cuatro tablas centrales en instalaciones sin bot. No requiere cambios en las bases comerciales.
+2. Verificar conectividad desde el servidor de producción con la base central, la sucursal y su portal HTTPS. Configurar un número receptor de Meta inequívoco por sucursal, firma del webhook, SMTP de la sucursal y claves de cifrado de SendMails. No copiar IP, contraseñas ni claves en los fuentes.
+3. Comprobar que el worker esté habilitado y se ejecute con regularidad. Es preferible una demora inferior a un minuto. El bot descarta el procesamiento automático de entradas de más de 15 minutos y las deja para revisión. La atención manual conserva la validación de ventana de la bandeja.
+4. Seleccionar sucursal y entrar a **Bot WhatsApp**. La consulta del panel y del simulador exige `inbox.view`. La configuración exige además `admin.meta`. Asignar los permisos de toma, respuesta y cierre a los operadores. El acceso no se extiende a sucursales ajenas.
+5. Configurar bienvenida, mensajes de derivación, horarios y medios de pago. Los horarios se comunican al derivar. La atención automática sigue disponible fuera de horario. El orden predeterminado es `1234567890`. Omitir un dígito oculta y deshabilita esa opción. Asesor y salida permanecen disponibles.
+6. La vista inicial **WhatsApp real** usa los mensajes y botones de deuda y convenios de `WhatsAppBot::messages`. El resumen, cada factura y cada convenio de la página son mensajes independientes. **Descargar PDF** pide el documento en el chat. Cada envío se registra por separado. Si falla un envío posterior, revisar qué se entregó antes de reintentar. **Enriquecida** conserva las tarjetas y descargas directas. Cambiar de vista no reinicia la consulta. La fuente de datos se elige por separado. La presentación del teléfono puede variar.
+
+   En **Demo**, el simulador inicia con «Hola». Tocá 123456 y «Ver opciones» para abrir la lista interactiva, o escribí el número de opción. Probá consultar deuda, volver al menú y descargar la última factura. Para informar un pago usá 6, 1 y «Adjuntar comprobante». Reiniciá para probar la línea 654321 sin deuda. Los accesos rápidos debajo del chat simulan texto del cliente. El PDF y el comprobante son representaciones sin archivos reales. La vista aproxima WhatsApp con datos ficticios al 16/12/2026, sin accesos comerciales ni envíos. La configuración se aplica después de guardar.
+7. En **Datos de la sucursal**, ingresá una línea de la sucursal activa y tocá **Ver opciones**. Usá 1 para deuda, 3 para convenios y 2 para seleccionar y descargar una factura real. Requiere `inbox.view`, `clients.view`, `invoice.view` e `invoice.prepare`. La descarga requiere además `invoice.export` y conectividad con el portal de facturas. Si la línea tiene más de un titular o no se encuentra, no se abre la cuenta.
+
+   El operador usa su sesión autenticada en lugar del código de cliente. El webhook conserva la verificación habitual. Las consultas comerciales son de lectura. El simulador no encola mensajes, no envía códigos, no registra pagos ni solicita convenios. Los comprobantes y derivaciones siguen siendo simulados. Cada descarga revalida la línea, el titular y la factura autorizada. El chat se separa por usuario, sucursal y modo. Reiniciar invalida las descargas del chat. Cerrá sesión al terminar y protegé los PDF descargados.
+
+8. Seleccionar **Piloto** con números autorizados separados por comas. El piloto sí usa transportes reales. Comenzar por Pehuajó. Comprobar identidad, entrega SMTP, recepción y lectura de PDF, conciliación de los importes con caja, comprobante y toma del chat. Verificar que otro número fuera de la lista siga con atención manual.
+9. Pasar a **Activo** con la confirmación del formulario solo después de validar la sucursal. Para detenerlo elegir **Desactivado**. Cambiar de modo o lista descarta las entradas pendientes y reinicia las sesiones automáticas. Un envío ya iniciado puede terminar. Las derivaciones humanas permanecen hasta el cierre.
+
+## Constructor de conversaciones
+
+En **Bot WhatsApp → Constructor de conversaciones** elegí la sucursal de destino antes de editar. La versión central 20261219-1 suma `SendMail_BotFlows` y los permisos `bot.edit` y `bot.publish`. Ambos necesitan acceso a la sucursal e `inbox.view`. El administrador puede asignarlos por separado desde Roles o Usuarios. Sin publicación se conserva el menú anterior. Cambiar el flujo no activa WhatsApp. El modo, el piloto, la bienvenida, la derivación general, los horarios y medios de pago siguen en la configuración por sucursal con `admin.meta`.
+
+### Crear un submenú de soporte
+
+1. En el menú principal tocá **Insertar submenú** debajo de Estado del servicio. Así conservás la opción anterior dentro del submenú aunque el menú inicial tenga diez opciones.
+2. Llamalo «Soporte técnico», agregá un ícono y escribí «Hola {{nombre}}, ¿qué necesitás para la línea {{linea}}?». Usá **Botones** para hasta tres destinos o **Menú** para hasta diez. Los nombres de destino incluyen su ícono y admiten 20 caracteres en botones o 21 en listas. Conservá 9 para asesor y 0 para finalizar en el inicio.
+3. Con **Agregar bloque**, creá una condición «Tiene deuda vencida». Elegí la función de consulta de deuda si se cumple y un mensaje de diagnóstico en caso contrario. En el mensaje elegí el destino del botón Continuar. Volvé al submenú con Ir al bloque y usá **Conectar opción** para enlazar la condición. La flecha sube la opción y la cruz quita la conexión.
+4. Arrastrá un encabezado para ubicar el bloque. **Ordenar mapa** recalcula posiciones. **Duplicar rama** crea una copia con sus destinos internos. Conectala y renombrala. Desactivar un destino lo oculta. Los bloques activos sin conexión deben conectarse o desactivarse antes de publicar.
+5. **Solicitar información** guarda texto en la sesión, con un nombre de campo en minúsculas. Por ejemplo, para el campo `motivo`, usá `{{dato_motivo}}` en bloques posteriores y `{{respuesta}}` para la última respuesta. La condición «Respuesta igual a» compara el último texto sin distinguir mayúsculas. Evitá pedir secretos o información sensible. Los mensajes entrantes permanecen sujetos al historial de la bandeja.
+6. **Consultar datos** obtiene la cuenta verificada. Los mensajes pueden usar {{deuda_vencida}}, {{deuda_a_vencer}}, {{deuda_total}}, {{servicio}} y {{convenios}}. Los importes provienen del cálculo del bot. Los casos inconsistentes se derivan. **Función del bot** reutiliza deuda, PDF, convenios, historial, medios de pago, comprobantes, estado de servicio y cambio de línea. Las integraciones nuevas requieren código. El constructor no ejecuta SQL ni PHP definidos por operadores.
+7. **Mensajes y botones** permite editar los textos de las respuestas y los nombres de sus botones. Conservá las variables obligatorias de cada plantilla. El cálculo de importes, la identificación, los mensajes de seguridad, la verificación de titularidad y las restricciones de descarga se mantienen en código.
+
+### Probar, publicar y volver atrás
+
+- **Validar** detecta destinos inexistentes, referencias inactivas, límites, títulos o números repetidos, variables desconocidas y ciclos sin interacción. El máximo por flujo es 80 bloques. **Guardar borrador** admite conexiones incompletas y conserva la versión anterior.
+- **Probar en simulador** abre una pestaña privada de prueba que usa el estado actual del editor, incluso antes de guardar. Por defecto usa datos ficticios. Usá 123456 con deuda o 654321 al día. Las vistas WhatsApp real y Enriquecida comparten el mismo recorrido. Cambiar a Datos de la sucursal requiere los permisos originales y realiza lecturas comerciales. La prueba no activa el worker ni envía mensajes. Solo se conserva una previsualización por usuario, sucursal y sesión.
+- El publicador revisa el último borrador, valida y confirma **Publicar versión**. El servidor publica exclusivamente la revisión guardada que muestra el editor. Una edición concurrente obliga a recargar. La próxima interacción automática reinicia la identificación si cambió la versión. La atención humana se mantiene.
+- **Versiones y copias** permite traer la última edición de otra sucursal habilitada o restaurar una versión de la sucursal actual. Ambas operaciones agregan un borrador, sin reemplazar la publicación ni copiar credenciales, conversaciones o el modo de operación. El historial registra fecha, usuario, versión y origen.
+- Para pruebas aisladas ejecutar `tests/run.ps1 -SqlServer '(localdb)\SendMailsTests' -BotOnly -Browser` con PHP SQLSRV, Node, Edge y Playwright disponibles. Se puede indicar el módulo con SENDMAILS_PLAYWRIGHT. La prueba crea y descarta una base ficticia con transportes deshabilitados.
+
+## Atención
+
+| Opción | Comportamiento |
+|---|---|
+| 1 | Separa vencido y a vencer. Incluye cuotas impagas vigentes. |
+| 2 | Lista facturas autorizadas del titular y línea. Admite ÚLTIMA, PENDIENTES, TODAS y mes de emisión AAAA-MM. Elegir por posición. |
+| 3 | Muestra cuotas de convenios vigentes y su saldo. SOLICITAR deriva a un operador. |
+| 4 | Lista facturas pagadas por fecha. No estima cuánto dinero se cobró. |
+| 5 | Presenta los medios de pago configurados. |
+| 6 | Permite elegir una factura pendiente y adjuntar PDF, JPG o PNG. Genera seguimiento y deriva a Administración. No acredita pagos. |
+| 7 | Muestra actividad de la línea y el indicador de bloqueo de banda ancha si está marcado. |
+| 8 | Permite seleccionar otra línea del mismo titular, con revalidación. |
+| 9 y 0 | Derivación humana y salida. |
+
+MENÚ y VOLVER regresan al inicio de las opciones. MÁS continúa listas largas. ASESOR y SALIR están disponibles antes de la autenticación. BAJA, STOP y los comandos de exclusión del webhook mantienen su significado original.
+
+Se pide la línea al iniciar para evitar seleccionar por error una línea de un contacto compartido. Se acepta el número directamente. Si el teléfono normalizado coincide con el registrado se habilita la consulta. En caso contrario se envía un código por correo al contacto registrado. El código vence en cinco minutos y tiene tres intentos. Hay un límite de tres envíos por teléfono y sucursal cada 30 minutos. El cambio de contacto o titular interrumpe la atención automática. Las sesiones vencen por inactividad, por defecto a los 15 minutos. Se ocultan los mensajes numéricos de seis dígitos en el historial de la bandeja cuando está habilitado el bot, lo que también puede ocultar un número de línea.
+
+Al derivar, revisar **Seguimiento** en el panel y abrir la conversación. El motivo y la línea quedan visibles para el operador. Tomar el chat, comprobar la solicitud y cerrar al terminar. El siguiente mensaje abre una sesión nueva. El seguimiento conserva el número de referencia y el identificador del evento de Meta. El comprobante se consulta desde la bandeja y depende de la disponibilidad del medio en Meta. No se crea una segunda copia del adjunto. El panel reúne las últimas 100 derivaciones, comprobantes, incidencias y fallos. Los contadores son de mensajes procesados en 30 días, no de personas únicas.
+
+## Decisiones de cálculo
+
+- Consultas por sucursal, `IdCliente` y `SNB`. Se verifica la titularidad contra `Lineas.Oid_Cliente` y `Clientes.OId` antes de responder. Una línea inactiva puede tener obligaciones pendientes.
+- Solo se suman facturas `I` con `Autorizada=1`. El recorte sigue el criterio de MC_Facturas. No prueba la cancelación de las históricas sin autorización. Hasta el primer vencimiento inclusive se usa V1 y desde el día siguiente V2, incluso después del segundo vencimiento. No se agregan punitorios ni intereses diarios. Redondeo a centavos por comprobante. El saldo informado es el de los registros consultados y debe validarse con caja antes del piloto.
+- En convenios vigentes (2) se considera el estado de la cuota. Se suma el Monto de las I, aunque FPago tenga una fecha futura ficticia. Las P no suman. Una cuota futura se separa de las vencidas. Las facturas C nunca se suman por separado.
+- Las tres sucursales usan la misma regla. Una factura C sin autorización no genera por sí sola una incidencia, saldo ni PDF. Sus referencias se conservan para validar convenios vigentes. Se sigue revisando un convenio generado (1) aunque las cuotas figuren pagadas.
+- Los convenios cerrados (3) y caídos (4) no aportan cuotas. Las X son cuotas caídas. Las facturas que volvieron a I se evalúan una vez, sin multiplicarlas por convenios anteriores. Se usa FactsAfectadas y, si falta detalle, StrFacts. La lista del encabezado puede estar truncada.
+- Una C autorizada sin convenio vigente queda resuelta si está vinculada inequívocamente a un cierre con todas las cuotas P, numeración completa y tantas facturas distintas como NFacts. Si el vínculo falta, es ambiguo, solo hay un convenio caído o el cierre está incompleto, se deriva para revisión. No se presupone que una C haya vuelto a I.
+- Se mantienen los controles de superposición con I, referencias faltantes, cuotas incoherentes e importes inválidos en convenios vigentes. Una consulta fallida tampoco equivale a saldo cero. Las fechas ficticias 01/01/1900 y 01/01/2100 no acreditan pagos ni se muestran como fechas reales del historial. Una I autorizada sigue impaga aunque figure esa fecha.
+- El PDF se vuelve a seleccionar a partir de la cuenta autorizada. Se exige una sola combinación de dominio y localidad entre las plantillas de la sucursal. Se utiliza InvoiceCrypto, HTTPS sin redirecciones, tipo PDF, firma, fin de archivo y límite de 12 MiB. Se elimina el archivo temporal tras la entrega o el error. Si el portal falla se deriva sin exponer el enlace cifrado.
+
+## Operación y recuperación
+
+La migración crea `SendMail_BotSettings`, `SendMail_BotSessions` y `SendMail_BotQueue`. Se aprovechan la bandeja, sus eventos y sus respuestas. El remitente interno 0 se rotula como Bot WhatsApp. La cola también lleva el seguimiento de comprobantes, incidencias y derivaciones. La carga transitoria se cifra y se borra al finalizar. Se conserva metadata operativa, por lo que la política de retención de la instalación debe contemplar estas tablas.
+
+El identificador de mensaje y la sucursal impiden reenviar por reintentos normales del webhook. La reserva queda persistida antes del envío. El proceso comparte el bloqueo por chat con los operadores. Si el worker termina inesperadamente, el siguiente arranque marca la reserva interrumpida como fallida. Verificar la entrega y el chat antes de cualquier respuesta manual. No hay reintento automático de un envío de resultado incierto.
+
+## Verificación reproducible
+
+Desde PowerShell en la raíz, con PHP con PDO SQLSRV, Node y sqlcmd disponibles, ejecutar:
+
+```powershell
+$env:Path = 'C:\xampp\php85-ts;' + $env:Path
+./tests/run.ps1 -SqlServer '(localdb)\SendMailsTests' -BotOnly
+./tests/run.ps1 -SqlServer '(localdb)\SendMailsTests'
+```
+
+Las pruebas crean y eliminan una base temporal local. La prueba HTTP utiliza el puerto de loopback 8794. Los transportes externos están deshabilitados. El simulador no sustituye la validación de entrega real de Meta o SMTP.
+
+## Evidencia de validación hasta el 19/12/2026
+
+Las pruebas de SERVERWEB fueron ejecutadas por el operador vía RDP. Consultó la base central y ambas bases de sucursal, seleccionó una factura impaga autorizada por sucursal y recuperó el PDF en memoria. Los dos portales respondieron HTTP 200 con tipo application/pdf y cabecera PDF válida. No hubo envío a Meta.
+
+| Sucursal | Entorno | Resultado |
+|---|---|---|
+| Olavarría | SERVERWEB | ICOMOLA accesible y PDF de 46.883 bytes |
+| INTERNETEAR | SERVERWEB | SQL accesible y PDF de 37.687 bytes. El dominio resolvió a 127.0.0.1 en ese servidor |
+| Pehuajó | Desarrollo | SQL accesible y PDF de 64.631 bytes. Se eliminó el temporal |
+
+El fallo anterior de INTERNETEAR se observó desde desarrollo. La descarga desde SERVERWEB fue satisfactoria. En Pehuajó el convenio 5695 dio $33.133,15 pendientes. El 5565 tenía cuotas saldadas y otras 28 facturas C sin convenio vigente identificado antes del ajuste. No se recalculó esa cuenta en producción.
+
+### Olavarría
+
+- Se verificaron las cinco tablas y las columnas de convenios. MC_Facturas y MC_Panel filtran I autorizadas para la deuda y mantienen V2 después del segundo vencimiento. Se eligió MC_Facturas para respetar todo el día del primer vencimiento. MC_Panel compara también la hora.
+- Se contaron 20.828 I autorizadas, incluidas nueve con FPago 01/01/1900 y sin indicadores de pago efectivo. Las 13.441 I sin autorización se excluyen. El importe agregado obtenido en la investigación no constituye una liquidación de caja.
+- Había tres convenios generados con cuotas P, ninguno vigente, 2.117 cerrados y 462 caídos. No se observó una cuota vigente real en esta sucursal.
+- De 1.432 facturas C, 1.384 eran históricas sin autorización (2004–2015). Cuatro no tenían línea vinculada. Las otras 1.380 y las 48 autorizadas correspondían a líneas inactivas. Las 48 autorizadas se distribuían entre 30 asociadas solo a caídos, una a generado y caído, tres a generados, ocho a cerrados y seis sin vínculo identificado. Los ocho cierres requieren comprobar el detalle individual antes de considerarlos resueltos.
+
+Las comprobaciones desde SERVERWEB preceden a este ajuste. Los ensayos de regresión utilizan exclusivamente datos ficticios locales. No se migró ni habilitó el bot en producción. Quedan pendientes el piloto real de Meta y SMTP y la conciliación con caja.

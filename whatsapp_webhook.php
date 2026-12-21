@@ -51,6 +51,7 @@ if (!$config) {
     exit;
 }
 
+$initialConfig = $config;
 $appSecret = (string) ($config['app_secret'] ?? '');
 $signature = trim((string) ($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? ''));
 $expected = $appSecret !== '' && is_string($raw) ? 'sha256=' . hash_hmac('sha256', $raw, $appSecret) : '';
@@ -69,6 +70,14 @@ foreach (($payload['entry'] ?? []) as $payloadEntry) {
     }
     foreach (($payloadEntry['changes'] ?? []) as $payloadChange) {
         $changeValue = is_array($payloadChange['value'] ?? null) ? $payloadChange['value'] : [];
+        $receiver = (string)($changeValue['metadata']['phone_number_id'] ?? '');
+        if ($receiver !== $phoneNumberId || (string)($payloadEntry['id'] ?? '') !== $wabaId) {
+            $config = Settings::whatsappForWebhook((string)($payloadEntry['id'] ?? ''), $receiver);
+            if (!$config || !hash_equals($appSecret,(string)$config['app_secret'])) continue;
+        } else {
+            $config = $initialConfig;
+        }
+        $branchId=(int)$config['branch_id'];
         foreach (($changeValue['statuses'] ?? []) as $statusRow) {
             if (!is_array($statusRow)) {
                 continue;
@@ -107,7 +116,13 @@ foreach (($payload['entry'] ?? []) as $payloadEntry) {
             ));
             $timestamp = (int) ($message['timestamp'] ?? 0);
             $eventAt = $timestamp > 0 ? (new DateTimeImmutable('@' . $timestamp))->setTimezone($timezone) : null;
-            $messagePayload = json_encode($message, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
+            $stored = $message;
+            $botEnabled = $from && $receiver !== '' && BotRuntime::enabled(BotRuntime::config($branchId),$from);
+            if ($botEnabled) $stored['from']=$from;
+            if ($botEnabled && preg_match('/^\d{6}$/D',$text)) {
+                $stored['text']['body']='[Número privado]';
+            }
+            $messagePayload = json_encode($stored, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
             WhatsAppRepository::insertEvent($branchId, $providerId, 'received', $eventAt, $messagePayload);
 
             $normalizedText = mb_strtoupper(trim($text), 'UTF-8');
@@ -119,6 +134,9 @@ foreach (($payload['entry'] ?? []) as $payloadEntry) {
             $normalizedText = preg_replace('/\s+/', ' ', trim($normalizedText)) ?? $normalizedText;
             if ($from !== null && in_array($normalizedText, ['BAJA', 'STOP', 'CANCELAR', 'CANCELACION', 'NO RECIBIR', 'NO QUIERO RECIBIR'], true)) {
                 WhatsAppRepository::recordOptOut($branchId, $from, WhatsAppRepository::SOURCE_CAMPAIGN, 'Solicitud recibida por WhatsApp: ' . $text);
+                if ($botEnabled) BotRuntime::reset($branchId,$from);
+            } elseif ($botEnabled && $receiver === (string)($config['phone_number_id']??'')) {
+                BotRuntime::enqueue($branchId,$from,$message,$receiver);
             }
         }
     }

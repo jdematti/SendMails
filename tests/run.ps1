@@ -1,4 +1,4 @@
-param([switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly, [switch]$MailOnly, [switch]$WhatsAppPreviewOnly, [switch]$CampaignMediaOnly, [switch]$TemplateEditOnly, [switch]$WhatsAppBrowserOnly, [switch]$TemplateCreateOnly, [ValidateSet('.\SQLEXPRESS','(localdb)\SendMailsTests')][string]$SqlServer='.\SQLEXPRESS')
+param([switch]$BotOnly, [switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly, [switch]$MailOnly, [switch]$WhatsAppPreviewOnly, [switch]$CampaignMediaOnly, [switch]$TemplateEditOnly, [switch]$WhatsAppBrowserOnly, [switch]$TemplateCreateOnly, [ValidateSet('.\SQLEXPRESS','(localdb)\SendMailsTests')][string]$SqlServer='.\SQLEXPRESS')
 $Browser = $Browser -or $Smoke
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
@@ -22,6 +22,24 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la base temporal local.' }
     $created=$true
     $env:SENDMAILS_TEST_DATABASE=$testName
+    Run-Php 'bot.php'
+    if ($BotOnly) {
+        Run-Php 'access.php'
+        Run-Php 'smoke_setup.php'
+        Run-Php 'bot_setup.php'
+        $log=Join-Path $env:TEMP $testName
+        $server=Start-Process -FilePath (Get-Command php).Source -ArgumentList @('-d',('disable_functions='+$noTransport),'-S','127.0.0.1:8794','tests/fixture_router.php') -WorkingDirectory $project -WindowStyle Hidden -RedirectStandardOutput ($log+'.out') -RedirectStandardError ($log+'.err') -PassThru
+        Start-Sleep -Seconds 1
+        if ($server.HasExited) { throw 'Servidor de pruebas no disponible.' }
+        & node (Join-Path $PSScriptRoot 'bot_http.cjs')
+        if ($LASTEXITCODE -ne 0) { throw 'Falló la prueba HTTP del bot.' }
+        if ($Browser) {
+            & node (Join-Path $PSScriptRoot 'bot_browser.cjs')
+            if ($LASTEXITCODE -ne 0) { throw 'Falló la prueba visual del constructor.' }
+        }
+        if (Select-String -LiteralPath ($log+'.err') -Pattern 'PHP (Warning|Fatal|Parse|Deprecated|Notice)' -Quiet) { throw 'Errores PHP en el bot.' }
+        return
+    }
     if ($TemplateCreateOnly) {
         Run-Php 'integration.php'; Run-Php 'whatsapp_template_create.php'
         if ($Browser) {

@@ -104,6 +104,7 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
                 <a href="<?= e($href) ?>" class="<?= $currentPage === $href && ($href !== 'activity.php' || query_string('kind') === '') ? 'active' : '' ?>" data-wait><?= e($label) ?></a>
             <?php endforeach; ?>
             <?php if ($currentUser && Auth::can('inbox.view')): ?>
+                <a href="whatsapp_bot.php" class="<?= $currentPage==='whatsapp_bot.php'?'active':'' ?>">Bot WhatsApp</a>
                 <a href="whatsapp_inbox.php" class="<?= $isWhatsAppInbox ? 'active' : '' ?>">Bandeja de WhatsApp <span id="wa-unread" hidden></span></a>
             <?php endif; ?>
 
@@ -209,7 +210,7 @@ $isConfigActive = array_key_exists($currentPage, $configItems);
             <script src="assets/js/whatsapp-alerts.js" defer></script>
         <?php endif; ?>
 
-        <?php if($currentUser && $currentBranch && Auth::can('campaign.prepare')): ?>
+        <?php if($currentUser && $currentBranch && Auth::can('campaign.prepare') && !($currentPage==='whatsapp_bot.php' && query_string('source')==='branch')): ?>
             <section id="wa-template-notices" aria-label="Estado de plantillas WhatsApp" aria-live="polite" data-branch="<?= (int)$currentBranch['id'] ?>" data-csrf="<?= e(csrf_token()) ?>" hidden></section>
             <script src="assets/js/whatsapp-template-status.js?v=<?= (int)filemtime(__DIR__.'/../../assets/js/whatsapp-template-status.js') ?>" defer></script>
         <?php endif; ?>

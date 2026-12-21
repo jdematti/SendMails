@@ -1,5 +1,11 @@
 # SendMails
 
+## Bot WhatsApp (2026-12-19)
+
+El [manual de implementación y operación](BOT_WHATSAPP.md) describe la configuración por sucursal, el simulador, las reglas de deuda y convenios, la entrega de PDF y el piloto. El bot comienza desactivado. Requiere la migración central 20261219-1.
+
+El ajuste del 19/12 es común a Olavarría, Pehuajó e INTERNETEAR y no requiere otra migración. Evita derivar por una factura C histórica sin autorización y verifica las cuotas antes de dar por resuelta una C autorizada asociada a un convenio cerrado. El manual registra las descargas de PDF comprobadas desde SERVERWEB.
+
 ## Emojis en las respuestas de WhatsApp (2026-12-15)
 
 El botón de cara junto a Adjuntar abre un selector local con 86 emojis frecuentes, categorías y búsqueda en español. Se puede insertar en la posición del cursor o reemplazar el texto seleccionado. Elegir un emoji no envía el mensaje: el operador conserva el botón Enviar o Enter. También se pueden pegar emojis desde el teclado del sistema. Los símbolos se envían como texto Unicode, incluidos los compuestos y banderas.

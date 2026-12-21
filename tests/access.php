@@ -13,6 +13,7 @@ $role=Access::saveRole(0,'Consulta '.bin2hex(random_bytes(3)),['clients.view','c
 $user=UserRepository::create('acl_'.bin2hex(random_bytes(3)),'ACL Test','acl_'.bin2hex(random_bytes(3)).'@example.invalid','Usuario','fixture-pass-123',false);
 $pdo->beginTransaction(); Access::saveUser($user,$role,['clients.view'=>0,'invoice.export'=>1]); BranchRepository::saveUserBranches($user,[1]); $pdo->commit();
 $_SESSION['auth_user_id']=$user; Auth::clearCache();
+accessCheck(!Auth::can('bot.edit') && !Auth::can('bot.publish'),'Permisos del constructor separados de campañas');
 accessCheck(!Auth::can('clients.view'),'Denegación individual prevalece sobre rol');
 accessCheck(Auth::can('invoice.export'),'Permiso individual adicional');
 accessCheck(Auth::can('campaign.prepare'),'Herencia del rol');

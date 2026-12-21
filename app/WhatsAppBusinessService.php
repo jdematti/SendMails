@@ -353,7 +353,7 @@ final class WhatsAppBusinessService
         return ['bytes' => $bytes, 'mime' => (new finfo(FILEINFO_MIME_TYPE))->buffer($bytes) ?: 'application/octet-stream'];
     }
 
-    private static function sendInboxMessage(array $config, string $phone, string $type, array $payload): string
+    public static function sendInboxMessage(array $config, string $phone, string $type, array $payload): string
     {
         self::assertConfigured($config);
         $response = self::request($config, 'POST', '/' . rawurlencode($config['phone_number_id']) . '/messages', [

@@ -158,6 +158,13 @@ final class WhatsAppInbox
         if (!$state) {
             throw new DomainException('Conversacion no disponible.');
         }
+        if (class_exists(BotRuntime::class)) {
+            $bot = self::query('SELECT data FROM dbo.SendMail_BotSessions WHERE branch_id=? AND phone=? AND human=1',[$branch,$phone])->fetchColumn();
+            if ($bot) {
+                $context=json_decode($bot,true);
+                $state['bot_reason']=trim(($context['reason']??'Atención solicitada').(isset($context['line'])?' · Línea '.$context['line']:''));
+            }
+        }
         $state['can_reply'] = $state['last_incoming'] !== null && strtotime($state['last_incoming']) > time() - 86400;
         return $state;
     }
@@ -173,7 +180,7 @@ final class WhatsAppInbox
             $message = json_decode($item['payload_json'], true);
             $type = $message['type'] ?? 'mensaje';
             $item['body'] = $message['text']['body'] ?? $message['button']['text']
-                ?? $message['interactive']['button_reply']['title'] ?? $message[$type]['caption'] ?? '[' . $type . ']';
+                ?? $message['interactive']['button_reply']['title'] ?? $message['interactive']['list_reply']['title'] ?? $message[$type]['caption'] ?? '[' . $type . ']';
             if (in_array($type, ['image', 'document'], true)) {
                 $item['attachment_type'] = $type;
                 $item['attachment_mime'] = (string)($message[$type]['mime_type'] ?? '');
@@ -188,7 +195,7 @@ final class WhatsAppInbox
             unset($item['payload_json']);
         }
         unset($item);
-        $outgoing = self::query("SELECT TOP ($limit) r.id,r.created_at,r.body,r.attachment_name,r.attachment_type,u.full_name author
+        $outgoing = self::query("SELECT TOP ($limit) r.id,r.created_at,r.body,r.attachment_name,r.attachment_type,CASE WHEN r.user_id=0 THEN 'Bot WhatsApp' ELSE u.full_name END author
             FROM dbo.SendMail_WhatsAppReplies r LEFT JOIN dbo.SendMail_Users u ON u.id=r.user_id
             WHERE r.branch_id=? AND r.phone=? ORDER BY r.id DESC", [$branch, $phone])->fetchAll();
         return ['state' => $state, 'incoming' => $incoming, 'outgoing' => $outgoing,
@@ -267,6 +274,7 @@ final class WhatsAppInbox
                 if ($action === 'assign' && !in_array($value, array_column($this->assignees($branch), 'id'), true)) {
                     throw new DomainException('El operador no tiene acceso a esta sucursal.');
                 }
+                if ($action === 'close' && class_exists(BotRuntime::class)) BotRuntime::reset($branch,$phone);
                 self::saveChat($branch, $phone, $action === 'assign' ? $value : null, $action === 'close' ? $latest : null);
             } else {
                 throw new DomainException('Accion desconocida.');

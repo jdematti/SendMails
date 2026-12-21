@@ -125,6 +125,12 @@ final class WorkerRuntime
                         if ((int) ($previous['control_revision'] ?? -1) !== (int) $control['revision']) { $previous['error'] = ''; $previous['channel_errors'] = []; }
                         self::$state['branches'][$branch] = array_replace($previous, ['checked_at'=>time(), 'control_revision'=>$control['revision']]);
                         if (!$control['enabled']) continue;
+                        $botStep = BotRuntime::process((int)$branch);
+                        if ($botStep) {
+                            foreach (['processed','sent','failed','skipped'] as $field) $result[$field] += $botStep[$field];
+                            $processedInCycle++;
+                            $result['errors'] = array_slice(array_merge($result['errors'],$botStep['errors']),-20);
+                        }
                     } catch (Throwable $e) {
                         self::$state['branches'][$branch] = ['checked_at'=>time(), 'control_revision'=>-1, 'error'=>mb_substr($e->getMessage(),0,1500)];
                         continue;
@@ -176,6 +182,7 @@ final class WorkerRuntime
 
     public static function flagInterrupted(): void
     {
+        Database::pdo()->exec("UPDATE dbo.SendMail_BotQueue SET status='failed',payload=NULL,note='Verificar entrega interrumpida' WHERE status='running'");
         // The exclusive worker lock proves these claims belong to a previous run.
         foreach (['Queue','InvoiceQueue','WhatsAppQueue'] as $suffix) {
             Database::pdo()->exec("UPDATE dbo.SendMail_$suffix SET last_error='Proceso anterior interrumpido. Verificar resultado antes de reenviar.'

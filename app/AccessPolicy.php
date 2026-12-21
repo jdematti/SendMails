@@ -10,7 +10,7 @@ final class AccessPolicy
             'index.php'=>'','branch_select.php'=>'','change_password.php'=>'','logout.php'=>'',
             'users.php'=>'admin.users','user_edit.php'=>'admin.users','roles.php'=>'admin.roles',
             'branches.php'=>'admin.branches','branch_edit.php'=>'admin.branches','smtp.php'=>'admin.smtp',
-            'whatsapp.php'=>'admin.meta','config_db.php'=>'admin.database','purge.php'=>'history.preview',
+            'whatsapp_bot.php'=>'inbox.view','whatsapp.php'=>'admin.meta','config_db.php'=>'admin.database','purge.php'=>'history.preview',
             'prospects.php'=>'prospects.view','prospect_edit.php'=>'prospects.view','prospect_import.php'=>'prospects.view',
             'clients.php'=>'clients.view','send.php'=>'campaign.prepare','invoices.php'=>'invoice.prepare',
             'compose.php'=>'campaign.prepare','compose_api.php'=>'','campaign_media.php'=>'','whatsapp_template_status.php'=>'campaign.prepare',

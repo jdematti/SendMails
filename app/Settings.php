@@ -255,7 +255,7 @@ final class Settings
             if ($phoneNumberId !== '' && hash_equals((string) ($config['phone_number_id'] ?? ''), $phoneNumberId)) {
                 return $config;
             }
-            if ($wabaId !== '' && hash_equals((string) ($config['waba_id'] ?? ''), $wabaId)) {
+            if ($phoneNumberId === '' && $wabaId !== '' && hash_equals((string) ($config['waba_id'] ?? ''), $wabaId)) {
                 return $config;
             }
         }

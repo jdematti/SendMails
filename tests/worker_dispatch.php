@@ -13,6 +13,10 @@ final class WhatsAppTemplateCreate {
     public static array $polled=[];
     public static function pollWorker(int $branch): void { self::$polled[]=$branch; }
 }
+final class BotRuntime {
+    public static array $polled=[];
+    public static function process(int $branch): ?array { self::$polled[]=$branch; return null; }
+}
 final class Database {
     public static function pdo() {
         return new class { public function query(string $sql) { return new class { public function fetchAll(int $mode):array { return [1,2]; } }; } };
@@ -44,6 +48,7 @@ try {
     $result=WorkerRuntime::process(0,0);
     WorkerRuntime::release('idle',$result['processed']);
     verify($result['sent']===4,'Procesamiento completo');
+verify(in_array(1,BotRuntime::$polled,true) && in_array(2,BotRuntime::$polled,true),'Bot por sucursal');
     verify(array_values(array_unique(WhatsAppTemplateEdit::$polled))===[1,2] && array_values(array_unique(WhatsAppTemplateCreate::$polled))===[1,2],'Consulta estados Meta de ambas sucursales');
     verify(UnifiedQueueService::$remaining === [1=>0,2=>0], 'Sin limites termina al agotar pendientes');
     verify(array_column(UnifiedQueueService::$sent,'branch')===[1,2,1,2],'Alternancia de sucursales');

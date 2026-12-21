@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Schema
 {
-    public const VERSION = '20261214-1';
+    public const VERSION = '20261219-1';
     private static bool $checked = false;
     private static bool $migrating = false;
 
@@ -36,13 +36,15 @@ final class Schema
                 $version = $pdo->query("SELECT setting_value FROM dbo.SendMail_Settings WHERE setting_key = 'schema_version'")->fetchColumn();
             }
             if ($version !== self::VERSION) {
-                if (!in_array($version, ['20260914-1', '20260914-2', '20261207-1', '20261207-2', '20261209-1', '20261209-2', '20261209-3', '20261209-4', '20261209-5', '20261209-6', '20261209-7'], true)) {
+                if (!in_array($version, ['20260914-1', '20260914-2', '20261207-1', '20261207-2', '20261209-1', '20261209-2', '20261209-3', '20261209-4', '20261209-5', '20261209-6', '20261209-7', '20261214-1', '20261216-1'], true)) {
                     self::applyLegacy($version === null && !$pdo->query("SELECT OBJECT_ID('dbo.SendMail_Users', 'U')")->fetchColumn());
                     AgilityMigration::run($pdo);
                 }
                 PurgeMigration::run($pdo);
                 require_once __DIR__ . '/WhatsAppInbox.php';
                 WhatsAppInbox::migrate($pdo);
+                require_once __DIR__.'/BotRuntime.php';
+                BotRuntime::migrate($pdo);
                 require_once __DIR__ . '/Access.php';
                 Access::migrate($pdo);
                 require_once __DIR__ . '/ProspectRepository.php';
