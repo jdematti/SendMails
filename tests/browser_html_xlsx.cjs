@@ -41,9 +41,22 @@ const path = require('node:path');
                 Number((await page.locator('#recipientResults .section-heading .hint').innerText()).replace(/\D/g,'')) :
                 url.startsWith('/templates') ? await page.locator('table tbody tr').count() : -1;
             const [download] = await Promise.all([page.waitForEvent('download'), page.locator(selector).first().click()]);
-            const check = 'require "vendor/autoload.php"; $sheet=PhpOffice\\PhpSpreadsheet\\IOFactory::load($argv[1])->getActiveSheet();'
-                + 'if (!$sheet->getAutoFilter()->getRange() || $sheet->getFreezePane() !== "A2") exit(1);'
-                + 'echo $sheet->getHighestRow()-1;';
+            // Stream the worksheet so large activity exports fit the default CLI memory limit.
+            const check = `
+                $xml = new XMLReader();
+                if (!$xml->open("zip://".$argv[1]."#xl/worksheets/sheet1.xml", null, LIBXML_NONET)) exit(1);
+                $rows = 0;
+                $filter = $freeze = false;
+                libxml_use_internal_errors(true);
+                while ($xml->read()) {
+                    if ($xml->nodeType !== XMLReader::ELEMENT) continue;
+                    if ($xml->localName === 'row') $rows++;
+                    if ($xml->localName === 'autoFilter') $filter = (bool)$xml->getAttribute('ref');
+                    if ($xml->localName === 'pane') $freeze = $xml->getAttribute('topLeftCell') === 'A2'
+                        && $xml->getAttribute('state') === 'frozen';
+                }
+                if (!$filter || !$freeze || !$rows || libxml_get_errors()) exit(1);
+                echo $rows-1;`;
             const rows = Number(execFileSync('php', ['-r', check, await download.path()], {cwd:path.resolve(__dirname,'..')}));
             if (expected >= 0) assert.equal(rows, expected);
             console.log(url, rows);
