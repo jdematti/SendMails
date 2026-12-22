@@ -43,11 +43,13 @@ try {
             echo $file['bytes'];
             exit;
         }
+        if ($action === 'assignees') $inbox->assertAccess($branch, $phone);
         $result = match ($action) {
+            'assignees' => $inbox->assignees($branch),
             'summary' => $inbox->summary(),
-            'list' => $inbox->conversations(preg_replace('/[^0-9]/', '', query_string('q')), $branch),
+            'list' => $inbox->conversations(preg_replace('/[^0-9]/', '', query_string('q')), $branch, query_string('unread') === '1', query_string('quick') !== '1'),
             'thread' => $inbox->thread($branch, $phone, (int) ($_GET['limit'] ?? 50))
-                + ['assignees' => $inbox->assignees($branch)],
+                + (query_string('quick') === '1' ? [] : ['assignees' => $inbox->assignees($branch)]),
             default => throw new DomainException('Accion desconocida.'),
         };
     } else {

@@ -70,8 +70,9 @@ final class WhatsAppInbox
             WHERE ' . $this->scope())->fetch();
     }
 
-    public function conversations(string $search, int $branchId): array
+    public function conversations(string $search, int $branchId, bool $onlyUnread = false, bool $withClients = true): array
     {
+        $having = $onlyUnread ? ' HAVING MAX(i.id) > COALESCE(MAX(r.event_id),0)' : '';
         $rows = self::query('SELECT TOP (100) i.branch_id, i.phone, b.name branch_name, c.owner_id, u.full_name owner_name,
                 MAX(i.created_at) latest_at, MAX(i.id) latest,
                 COUNT_BIG(CASE WHEN i.id > COALESCE(r.event_id,0) THEN 1 END) unread,
@@ -81,7 +82,7 @@ final class WhatsAppInbox
             LEFT JOIN dbo.SendMail_Users u ON u.id=c.owner_id
             LEFT JOIN dbo.SendMail_WhatsAppBranchReads r ON r.branch_id=i.branch_id AND r.phone=i.phone
             WHERE ' . $this->scope() . " AND i.phone LIKE ? AND (?=0 OR i.branch_id=?)
-            GROUP BY i.branch_id,i.phone,b.name,c.owner_id,u.full_name,c.closed_at_event ORDER BY MAX(i.id) DESC",
+            GROUP BY i.branch_id,i.phone,b.name,c.owner_id,u.full_name,c.closed_at_event{$having} ORDER BY MAX(i.id) DESC",
             ['%' . $search . '%', $branchId, $branchId])->fetchAll();
         // One indexed lookup for at most 100 event IDs, instead of a per-chat query.
         $previews = [];
@@ -97,6 +98,7 @@ final class WhatsAppInbox
             if ($event) $row['latest_at'] = $event['event_at'] ?? $event['created_at'];
         }
         unset($row);
+        if (!$withClients) return $rows;
         $phones = [];
         foreach ($rows as $row) {
             $phones[(int) $row['branch_id']][] = (string) $row['phone'];
@@ -146,33 +148,34 @@ final class WhatsAppInbox
         }
     }
 
-    private static function state(int $branch, string $phone): array
+    private function state(int $branch, string $phone): array
     {
+        $botField = class_exists(BotRuntime::class)
+            ? ', (SELECT data FROM dbo.SendMail_BotSessions WHERE branch_id=i.branch_id AND phone=i.phone AND human=1) bot_data'
+            : '';
         $state = self::query('SELECT MAX(i.id) latest, MAX(i.event_at) last_incoming, c.owner_id, u.full_name owner_name,
-                CASE WHEN MAX(i.id)<=c.closed_at_event THEN 1 ELSE 0 END is_closed
-            FROM dbo.SendMail_WhatsAppIncoming i
+                CASE WHEN MAX(i.id)<=c.closed_at_event THEN 1 ELSE 0 END is_closed' . $botField . '
+            FROM dbo.SendMail_WhatsAppIncoming i JOIN dbo.SendMail_Branches b ON b.id=i.branch_id
             LEFT JOIN dbo.SendMail_WhatsAppChats c ON c.branch_id=i.branch_id AND c.phone=i.phone
             LEFT JOIN dbo.SendMail_Users u ON u.id=c.owner_id
-            WHERE i.branch_id=? AND i.phone=?
-            GROUP BY c.owner_id,c.closed_at_event,u.full_name', [$branch, $phone])->fetch();
+            WHERE i.branch_id=? AND i.phone=? AND ' . $this->scope() . '
+            GROUP BY i.branch_id,i.phone,c.owner_id,c.closed_at_event,u.full_name', [$branch, $phone])->fetch();
         if (!$state) {
             throw new DomainException('Conversacion no disponible.');
         }
-        if (class_exists(BotRuntime::class)) {
-            $bot = self::query('SELECT data FROM dbo.SendMail_BotSessions WHERE branch_id=? AND phone=? AND human=1',[$branch,$phone])->fetchColumn();
-            if ($bot) {
-                $context=json_decode($bot,true);
-                $state['bot_reason']=trim(($context['reason']??'Atención solicitada').(isset($context['line'])?' · Línea '.$context['line']:''));
-            }
+        if (!empty($state['bot_data'])) {
+            $context=json_decode($state['bot_data'],true);
+            $state['bot_reason']=trim(($context['reason']??'Atención solicitada').(isset($context['line'])?' · Línea '.$context['line']:''));
         }
+        unset($state['bot_data']);
         $state['can_reply'] = $state['last_incoming'] !== null && strtotime($state['last_incoming']) > time() - 86400;
         return $state;
     }
 
     public function thread(int $branch, string $phone, int $limit): array
     {
-        $this->assertAccess($branch, $phone);
-        $state = self::state($branch, $phone);
+        if (!preg_match('/\A[0-9]{5,32}\z/', $phone)) throw new DomainException('Conversacion no disponible.');
+        $state = $this->state($branch, $phone);
         $limit = max(50, min(1000, $limit));
         $incoming = self::query("SELECT TOP ($limit) CONVERT(varchar(20),id) id, COALESCE(event_at,created_at) created_at, payload_json FROM dbo.SendMail_WhatsAppIncoming
             WHERE branch_id=? AND phone=? ORDER BY dbo.SendMail_WhatsAppIncoming.id DESC", [$branch, $phone])->fetchAll();
@@ -241,8 +244,7 @@ final class WhatsAppInbox
                 throw new DomainException('Otro operador esta procesando el chat. Intenta nuevamente.');
             }
             $lock->closeCursor();
-            $this->assertAccess($branch, $phone);
-            $state = self::state($branch, $phone);
+            $state = $this->state($branch, $phone);
             $owner = (int) ($state['owner_id'] ?? 0);
             $latest = (int) $state['latest'];
             if ($action === 'read') {

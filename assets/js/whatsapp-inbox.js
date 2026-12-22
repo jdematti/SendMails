@@ -218,15 +218,44 @@
         error.textContent = message;
     }
 
+    // El directorio comercial puede estar en otra red. Nunca bloquear los mensajes por sus datos.
+    const contacts = new Map();
+    const contactKey = row => row.branch_id + ':' + row.phone;
+    let directoryPending = false, currentRows = [];
+    async function loadContacts(query) {
+        if (directoryPending) return;
+        directoryPending = true;
+        try {
+            const rows = await request('list', query);
+            for (const row of rows) {
+                contacts.set(contactKey(row), {clients: row.clients || [], until: Date.now() + 60000});
+            }
+            renderList();
+        } catch {
+            // La próxima actualización vuelve a intentar resolver los teléfonos.
+        } finally {
+            directoryPending = false;
+        }
+    }
+
     async function loadList() {
         const id = ++listId;
-        const rows = await request('list', {q: search.value, branch: branch.value});
+        const query = {q: search.value, branch: branch.value, unread: onlyUnread ? '1' : '0'};
+        const rows = await request('list', {...query, quick: '1'});
         if (id !== listId) return;
-        const selected = rows.find(row => active?.phone === row.phone && active?.branch == row.branch_id);
+        currentRows = onlyUnread ? rows.filter(row => Number(row.unread) > 0) : rows;
+        renderList();
+        if (currentRows.some(row => !row.clients && !(contacts.get(contactKey(row))?.until > Date.now()))) {
+            loadContacts(query);
+        }
+    }
+
+    function renderList() {
+        const shown = currentRows.map(row => ({...row, clients: row.clients || contacts.get(contactKey(row))?.clients || []}));
+        const selected = shown.find(row => active?.phone === row.phone && active?.branch == row.branch_id);
         if (selected) showContact(selected);
-        const shown = onlyUnread ? rows.filter(row => Number(row.unread) > 0) : rows;
         byId('chat-total').textContent = shown.length + (shown.length === 1 ? ' conversación' : ' conversaciones');
-        const nextList = JSON.stringify([shown, active]);
+        const nextList = JSON.stringify([shown, active, onlyUnread]);
         if (nextList === listState) return;
         listState = nextList;
         list.replaceChildren();
@@ -264,7 +293,7 @@
                 if (mediaDialog.open) mediaDialog.close();
                 active = {branch: row.branch_id, phone: row.phone};
                 updateAccountTitle(row.branch_id);
-                marked = '0';
+                marked = Number(row.unread) ? '0' : String(row.latest || '0');
                 limit = 50;
                 older.hidden = true;
                 rendered = '';
@@ -282,7 +311,8 @@
                 byId('state').textContent = '';
                 showContact(row);
                 showError('');
-                refresh().catch(e => showError(e.message));
+                renderList();
+                loadThread().catch(e => showError(e.message));
             });
             list.append(chat);
         }
@@ -337,7 +367,7 @@
         if (!active) return;
         const chat = active;
         const id = ++refreshId;
-        const thread = await request('thread', {...chat, limit});
+        const thread = await request('thread', {...chat, limit, quick: '1'});
         if (active !== chat || id !== refreshId || busy) return;
         const state = thread.state;
         older.hidden = !thread.more;
@@ -353,22 +383,41 @@
         const controlState = JSON.stringify([closed, owner, thread.assignees]);
         if (controls !== controlState) {
             controls = controlState;
+            byId('tools').ontoggle = null;
             actions.replaceChildren();
             actions.hidden = Boolean(closed);
             if (!closed && !owner) actionButton('Tomar conversación', 'take');
             if (!closed && owner && (mine || root.dataset.admin === '1')) {
                 actionButton('Cerrar conversación', 'close');
-                const select = element('select');
-                select.setAttribute('aria-label', 'Nuevo responsable');
-                for (const user of thread.assignees) {
-                    if (Number(user.id) === owner) continue;
-                    const option = element('option', user.full_name);
-                    option.value = user.id;
-                    select.append(option);
-                }
-                if (select.options.length) {
-                    actions.append(select);
-                    actionButton('Reasignar', 'assign', () => ({value: select.value}));
+                if (!window.sendMailsCan || window.sendMailsCan('inbox.assign')) {
+                    const tools = byId('tools');
+                    let pending = false;
+                    tools.ontoggle = async () => {
+                        if (!tools.open || pending || active !== chat || controls !== controlState) return;
+                        pending = true;
+                        try {
+                            const users = thread.assignees ?? await request('assignees', chat);
+                            if (active !== chat || controls !== controlState) return;
+                            const select = element('select');
+                            select.setAttribute('aria-label', 'Nuevo responsable');
+                            for (const user of users) {
+                                if (Number(user.id) === owner) continue;
+                                const option = element('option', user.full_name);
+                                option.value = user.id;
+                                select.append(option);
+                            }
+                            if (select.options.length) {
+                                actions.append(select);
+                                actionButton('Reasignar', 'assign', () => ({value: select.value}));
+                            }
+                            tools.ontoggle = null;
+                        } catch (error) {
+                            if (active === chat) showError(error.message);
+                        } finally {
+                            pending = false;
+                        }
+                    };
+                    if (tools.open) tools.ontoggle();
                 }
             }
             byId('tools').hidden = Boolean(closed) || actions.children.length === 0;
@@ -530,7 +579,14 @@
             match?.click();
         }).catch(e => showError(e.message));
     }
-    const update = () => refresh().catch(e => showError(e.message));
+    let polling = false;
+    const update = async () => {
+        if (polling) return;
+        polling = true;
+        try { await refresh(); }
+        catch (error) { showError(error.message); }
+        finally { polling = false; }
+    };
     if (!target || !search.value) update();
     setInterval(() => { if (!document.hidden) update(); }, 8000);
     window.addEventListener('focus', update);
