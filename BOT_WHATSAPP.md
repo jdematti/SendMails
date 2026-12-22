@@ -19,8 +19,8 @@ El bot empieza desactivado en cada sucursal. El despliegue no debe habilitarlo a
 5. Configurar bienvenida, mensajes de derivación, horarios y medios de pago. Los horarios se comunican al derivar. La atención automática sigue disponible fuera de horario. El orden predeterminado es `1234567890`. Omitir un dígito oculta y deshabilita esa opción. Asesor y salida permanecen disponibles.
 6. La vista inicial **WhatsApp real** usa los mensajes y botones de deuda y convenios de `WhatsAppBot::messages`. El resumen, cada factura y cada convenio de la página son mensajes independientes. **Descargar PDF** pide el documento en el chat. Cada envío se registra por separado. Si falla un envío posterior, revisar qué se entregó antes de reintentar. **Enriquecida** conserva las tarjetas y descargas directas. Cambiar de vista no reinicia la consulta. La fuente de datos se elige por separado. La presentación del teléfono puede variar.
 
-   En **Demo**, el simulador inicia con «Hola». Probá 28.456.789 para un servicio, 30.123.456 para dos o 30-71234567-1 para 154 servicios en 39 domicilios. También podés tocar 123456 y «Ver opciones» para abrir la lista interactiva, o escribí el número de opción. Probá consultar deuda, volver al menú y descargar la última factura. Para informar un pago usá 6, 1 y «Adjuntar comprobante». Reiniciá para probar la línea 654321 sin deuda. Los accesos rápidos debajo del chat simulan texto del cliente. El PDF y el comprobante son representaciones sin archivos reales. La vista aproxima WhatsApp con datos ficticios al 16/12/2026, sin accesos comerciales ni envíos. La configuración se aplica después de guardar.
-7. En **Datos de la sucursal**, ingresá un DNI, CUIT o línea de la sucursal activa, seleccioná el servicio si corresponde y tocá **Ver opciones**. Usá 1 para deuda, 3 para convenios y 2 para seleccionar y descargar una factura real. Requiere `inbox.view`, `clients.view`, `invoice.view` e `invoice.prepare`. La descarga requiere además `invoice.export` y conectividad con el portal de facturas. Si la línea tiene más de un titular o no se encuentra, no se abre la cuenta.
+   En **Demo**, el simulador inicia con «Hola». Probá 28.456.789 para un servicio, 30.123.456 para dos o 30-71234567-1 para 154 servicios en 39 domicilios. También podés tocar 123456 y «Ver opciones» para abrir la lista interactiva, o escribí el número de opción. Probá consultar deuda, volver al menú y descargar la última factura. Para informar un pago usá 2, 1 y «Adjuntar comprobante». Reiniciá para probar la línea 654321 sin deuda. Los accesos rápidos debajo del chat simulan texto del cliente. El PDF y el comprobante son representaciones sin archivos reales. La vista aproxima WhatsApp con datos ficticios al 16/12/2026, sin accesos comerciales ni envíos. La configuración se aplica después de guardar.
+7. En **Datos de la sucursal**, ingresá un DNI, CUIT o línea de la sucursal activa, seleccioná el servicio si corresponde y tocá **Ver opciones**. Usá 1 para deuda, 5 para convenios y FACTURAS para seleccionar y descargar una factura real. Requiere `inbox.view`, `clients.view`, `invoice.view` e `invoice.prepare`. La descarga requiere además `invoice.export` y conectividad con el portal de facturas. Si la línea tiene más de un titular o no se encuentra, no se abre la cuenta.
 
    El operador usa sus permisos de consulta en la sucursal. En WhatsApp se valida el celular de cada ficha. Las consultas comerciales son de lectura. El simulador no encola mensajes, no envía códigos, no registra pagos ni solicita convenios. Los comprobantes y derivaciones siguen siendo simulados. Cada descarga revalida la línea, el titular y la factura autorizada. El chat se separa por usuario, sucursal y modo. Reiniciar invalida las descargas del chat. Cerrá sesión al terminar y protegé los PDF descargados.
 
@@ -53,15 +53,23 @@ En **Bot WhatsApp → Constructor de conversaciones** elegí la sucursal de dest
 
 | Opción | Comportamiento |
 |---|---|
-| 1 | Separa vencido y a vencer. Incluye cuotas impagas vigentes. |
-| 2 | Lista facturas autorizadas del titular y línea. Admite ÚLTIMA, PENDIENTES, TODAS y mes de emisión AAAA-MM. Elegir por posición. |
-| 3 | Muestra cuotas de convenios vigentes y su saldo. SOLICITAR deriva a un operador. |
-| 4 | Lista facturas pagadas por fecha. No estima cuánto dinero se cobró. |
-| 5 | Presenta los medios de pago configurados. |
-| 6 | Permite elegir una factura pendiente y adjuntar PDF, JPG o PNG. Genera seguimiento y deriva a Administración. No acredita pagos. |
-| 7 | Muestra actividad de la línea y el indicador de bloqueo de banda ancha si está marcado. |
-| 8 | Permite seleccionar otra línea del mismo titular, con revalidación. |
+| 1 | Deuda y facturas. Separa vencido y a vencer, incluye cuotas vigentes y permite descargar facturas pendientes. |
+| 2 | Ya pagué. Permite elegir una factura pendiente y enviar un comprobante para revisión humana. |
+| 3 | Medios de pago configurados. Un asesor recibe las solicitudes de QR. |
+| 4 | Reconexión. Consulta actividad, bloqueo de banda ancha, deuda vencida, historial de facturas pagadas y cuotas pagadas de convenios vigentes. Deriva con el motivo específico. |
+| 5 | Fecha de pago o convenio. El asesor revisa la fecha enviada en el chat. En Convenios se ven las cuotas y SOLICITAR pide intervención humana. |
+| 6 | Soporte técnico. Deriva el caso al operador. |
+| 7 | Altas, cambios y bajas. Deriva al operador. Para una baja del servicio usá esta opción para distinguirla de la baja de mensajes. |
+| 8 | Cambio de servicio cuando hay varias líneas autorizadas. |
 | 9 y 0 | Derivación humana y salida. |
+
+El menú nuevo corresponde al orden estándar. Las sucursales con un orden anterior personalizado conservan su numeración. Los flujos publicados conservan sus conexiones. En el constructor están disponibles las funciones combinadas **Deuda y PDF** y **Pago e historial**. Los atajos usan las acciones activas conectadas directamente al inicio.
+
+El reconocimiento usa frases y palabras clave. Probá «pasame la boleta», «cuánto debo», «ya pagué», «ya pagué y sigo sin internet» y «sin wifi». La consulta de cuenta continúa después de identificar el celular y elegir servicio. FACTURAS permite buscar por ÚLTIMA, PENDIENTES, TODAS o mes AAAA-MM. HISTORIAL muestra las facturas pagadas. La orientación general de pago y el contacto comercial pueden pedirse sin abrir una cuenta.
+
+Si llega un PDF, JPG o PNG fuera del paso que ya pide comprobante, el bot pregunta si el último archivo corresponde a un pago. Al confirmar, se valida el servicio y se elige la factura. El seguimiento referencia el mensaje original en la cola. Si no hay factura pendiente, se deriva a revisión. Comprobá el archivo en la bandeja. El bot no acredita pagos, modifica vencimientos ni desbloquea servicios. Un pago registrado puede corresponder a otro período.
+
+**Consultas por otra persona.** Al elegir «Para otra persona», escribir TERCERO o reconocer expresiones como «soy la hija del titular», se descarta la selección anterior. Se ofrecen medios de pago generales, revisión de autorización o reinicio para consultar la propia cuenta. El operador debe validar la autorización antes de revelar información. El vínculo familiar o conocer el DNI no da acceso. Mantené los medios de pago configurados libres de datos particulares.
 
 MENÚ y VOLVER regresan al inicio de las opciones. MÁS continúa listas largas. ASESOR y SALIR están disponibles antes de la autenticación. BAJA, STOP y los comandos de exclusión del webhook mantienen su significado original.
 
