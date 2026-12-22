@@ -13,6 +13,7 @@ $shortcuts=match($step){
     'menu'=>empty($demo['log'][array_key_last($demo['log'])]['items'])?['MENÚ'=>'Menú']:[],
     default=>['MENÚ'=>'Menú','ASESOR'=>'Asesor']
 };
+if (in_array($step,['line','flow','debt','payment'],true)) $shortcuts['ADJUNTO']='Adjuntar comprobante';
 if (!empty($demo['state']['more']) && in_array($step,['debt','history','pdf','payment','lines','plans'],true)) $shortcuts['MÁS']='Más';
 ?>
 <link rel="stylesheet" href="assets/css/bot-simulator.css?v=<?= filemtime(__DIR__.'/../../assets/css/bot-simulator.css') ?>">

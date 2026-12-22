@@ -93,7 +93,7 @@ trait BotServiceSelector
             $reply['text']=$message."\n\n".$reply['text'];
             return $reply;
         }
-        return ['text'=>$message,'buttons'=>['ASESOR'=>'Hablar con un asesor']];
+        return ['text'=>$message,'buttons'=>['ASESOR'=>'Hablar con un asesor','TERCERO'=>'Para otra persona']];
     }
 
     private function sameDocument(array $s,array $owner): bool

@@ -177,7 +177,7 @@ final class BotRuntime
                     if ($session && $session['age']<$cfg['timeout']*60) $s=json_decode($session['data'],true,512,JSON_THROW_ON_ERROR);
                     $bot=new WhatsAppBot(new BotAccounts($b),$cfg,$phone);
                     try {
-                        $reply=$bot->reply($s,$msg['input'],$msg['media']);
+                        $reply=$bot->reply($s,$msg['input'],$msg['media']+['job'=>(int)$job['id']]);
                         if (isset($reply['pdf'])) $path=self::pdf($b,$reply['pdf']);
                     } catch (Throwable $error) {
                         $reason=isset($reply['pdf'])?'PDF no disponible':'Consulta o validación no disponible';

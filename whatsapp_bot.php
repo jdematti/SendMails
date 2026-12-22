@@ -96,7 +96,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     }
     if ($action==='save') {
         Auth::requirePermission('admin.meta');
-        $new=['mode'=>post_string('mode'),'timeout'=>max(5,min(60,(int)post_string('timeout'))),'order'=>post_string('order')];
+        $new=['menuVersion'=>BotFlow::legacy($cfg)?1:2,'mode'=>post_string('mode'),'timeout'=>max(5,min(60,(int)post_string('timeout'))),'order'=>post_string('order')];
         $phones=[];
         foreach (explode(',',post_string('pilot')) as $raw) {
             if (!trim($raw)) continue;
@@ -165,7 +165,7 @@ require __DIR__.'/app/layout/header.php';
 <label>Inactividad en minutos<input type="number" min="5" max="60" name="timeout" value="<?= (int)$cfg['timeout'] ?>"></label>
 <?php foreach ($fields as $key=>$label): ?><label><?= e($label) ?><textarea name="<?= $key ?>" maxlength="800"><?= e($cfg[$key]) ?></textarea></label><?php endforeach ?>
 <?php if (isset($cfg['flow'])): ?><input type="hidden" name="order" value="<?= e($cfg['order']) ?>"><small>El menú se administra en el constructor.</small><?php else: ?><label>Orden del menú · quitá dígitos para ocultar opciones<input name="order" required pattern="[0-9]{2,10}" value="<?= e($cfg['order']) ?>"></label>
-<small><?php foreach(WhatsAppBot::MENU as $k=>$v) echo e("$k $v · "); ?>9 y 0 son obligatorios.</small><?php endif ?>
+<small><?php foreach((BotFlow::legacy($cfg)?WhatsAppBot::LEGACY:WhatsAppBot::MENU) as $k=>$v) echo e("$k $v · "); ?>9 y 0 son obligatorios.</small><?php endif ?>
 <div><input id="live" type="checkbox" name="confirm" value="1"> <label style="display:inline" for="live">Confirmo el modo activo para todos los clientes de esta sucursal.</label></div>
 <button class="btn" name="action" value="save">Guardar configuración</button>
 </form></section>

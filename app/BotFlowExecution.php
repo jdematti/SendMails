@@ -7,7 +7,8 @@ trait BotFlowExecution
     {
         $flow=$this->cfg['flow'];
         $owner=$this->accounts->owner($s['line']);
-        if (empty($s['verified']) || !$owner || $owner['client']!==$s['client'])
+        if (empty($s['verified']) || !$owner || !$this->sameDocument($s,$owner) || !$this->authorized($owner)
+            || (!$owner['active'] && empty($s['directInactive'])) || $owner['client']!==$s['client'])
             return $this->handoff($s,'Revalidar titularidad');
         $s['step']='flow';
         $s['more']=false;

@@ -29,7 +29,7 @@ assert.match(process.env.SENDMAILS_TEST_DATABASE||'',/^SendMails_Agility_Test_[a
     await demo.locator('.sim-body').filter({hasText:/^Prueba visual 123456/}).waitFor();
     await demo.getByRole('button',{name:/Ver opciones/}).click();
     await demo.getByRole('button',{name:/1 Mi cuenta/}).click();
-    await demo.getByRole('button',{name:'Consultar deuda',exact:true}).click();
+    await demo.getByRole('button',{name:'Deuda y facturas',exact:true}).click();
     await demo.getByRole('button',{name:'Descargar PDF',exact:true}).waitFor();
     await demo.getByRole('button',{name:'Enriquecida'}).click();
     await demo.locator('.sim-quota:visible').waitFor();

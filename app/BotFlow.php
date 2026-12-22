@@ -8,7 +8,7 @@ final class BotFlow
     public const RULES=['debt'=>'Tiene deuda','late'=>'Tiene deuda vencida','plan'=>'Tiene convenio vigente',
         'active'=>'Línea activa','blocked'=>'Banda ancha bloqueada','equals'=>'Respuesta igual a'];
     public const VARS=['nombre','linea','deuda_vencida','deuda_a_vencer','deuda_total','servicio','convenios','respuesta'];
-    public const ACTIONS=['debt','pdf','plans','history','methods','payment','service','lines'];
+    public const ACTIONS=['debt','pdf','plans','history','methods','payment','service','lines','reconnect','agreement','support','commercial','billing','report'];
     public const TEXTS=[
         'document'=>'🪪 Ingresá el DNI o CUIT del titular, con o sin puntos y guiones.',
         'documentLength'=>'⚠️ Ingresaste {{digitos}} dígitos. El DNI debe tener 7 u 8 y el CUIT debe tener 11. Revisá el número y volvé a intentarlo.',
@@ -32,14 +32,26 @@ final class BotFlow
     public const FIELDS=['documentLength'=>['digitos'],'summary'=>['linea','deuda_vencida','deuda_a_vencer','deuda_total'],
         'invoice'=>['factura','emision','vencimiento','estado','importe'],'plan'=>['convenio'],
         'quota'=>['estado','cuota','vencimiento','importe'],'balance'=>['saldo']];
+    public static function legacy(array $cfg):bool
+    {
+        return ($cfg['menuVersion']??null)===1 || (!isset($cfg['menuVersion']) && $cfg['order']!=='1234567890');
+    }
+
     public static function initial(array $cfg): array
     {
         $nodes=['root'=>['name'=>'Menú principal','type'=>'menu','text'=>"📱 Línea {{linea}}\n¿Qué querés consultar hoy?",'links'=>[]]];
+        $legacy=self::legacy($cfg);
+        $labels=$legacy?WhatsAppBot::LEGACY:WhatsAppBot::MENU;
+        if (!$legacy) {
+            $nodes['root']['text'].="\nPodés escribir tu consulta o TERCERO para ayudar a otra persona.";
+            if (str_contains($cfg['order'],'1')) $nodes['root']['text'].="\nFACTURAS para buscar un PDF.";
+            if (str_contains($cfg['order'],'2')) $nodes['root']['text'].="\nHISTORIAL para ver pagos.";
+        }
         foreach(str_split($cfg['order']) as $key) {
             $id='n'.$key;
             $nodes['root']['links'][]=['key'=>$key,'to'=>$id];
-            $nodes[$id]=['name'=>WhatsAppBot::MENU[$key],'type'=>match($key){'9'=>'human','0'=>'end',default=>'action'},
-                'action'=>self::ACTIONS[(int)$key-1]??'debt','text'=>''];
+            $nodes[$id]=['name'=>$labels[$key],'type'=>match($key){'9'=>'human','0'=>'end',default=>'action'},
+                'action'=>($legacy?self::ACTIONS[(int)$key-1]??'debt':WhatsAppBot::ROUTES[$key]??'debt'),'text'=>''];
         }
         return ['nodes'=>$nodes,'texts'=>self::TEXTS];
     }

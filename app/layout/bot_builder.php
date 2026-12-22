@@ -5,7 +5,7 @@ $graph=$latest['flow']??BotFlow::initial($cfg);
 $graph['texts']+=BotFlow::TEXTS;
 $sourceBranches=Auth::isAdmin()?BranchRepository::active():BranchRepository::forUser($actor);
 $flowData=['graph'=>$graph,'revision'=>$latest['id']??0,'types'=>BotFlow::TYPES,'rules'=>BotFlow::RULES,
-    'vars'=>BotFlow::VARS,'actions'=>array_combine(BotFlow::ACTIONS,array_slice(WhatsAppBot::MENU,0,8)),
+    'vars'=>BotFlow::VARS,'actions'=>array_combine(BotFlow::ACTIONS,array_merge(array_slice(WhatsAppBot::LEGACY,0,8),array_slice(WhatsAppBot::MENU,3,4),['Deuda y PDF','Pago e historial'])),
     'editable'=>$editor,'published'=>$cfg['version']??0];
 ?>
 <link rel="stylesheet" href="assets/css/bot-builder.css?v=<?= filemtime(__DIR__.'/../../assets/css/bot-builder.css') ?>">

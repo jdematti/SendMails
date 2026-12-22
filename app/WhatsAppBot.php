@@ -5,15 +5,22 @@ require_once __DIR__.'/BotAccounts.php';
 require_once __DIR__.'/BotFlow.php';
 require_once __DIR__.'/BotFlowExecution.php';
 require_once __DIR__.'/BotServiceSelector.php';
+require_once __DIR__.'/BotConsultations.php';
 final class WhatsAppBot
 {
-    use BotFlowExecution, BotServiceSelector;
-    public const MENU=[1=>'Consultar deuda',2=>'Descargar facturas',3=>'Convenios de pago',4=>'Historial de pagos',
+    use BotFlowExecution, BotServiceSelector, BotConsultations;
+    public const MENU=[1=>'Deuda y facturas',2=>'Ya pagué',3=>'Cómo pagar o pedir QR',4=>'Reconexión',
+        5=>'Fecha de pago o plan',6=>'Soporte técnico',7=>'Altas, cambios y baja',8=>'Cambiar de servicio',9=>'Hablar con un asesor',0=>'Finalizar atención'];
+    public const ROUTES=[1=>'billing',2=>'report',3=>'methods',4=>'reconnect',5=>'agreement',6=>'support',7=>'commercial',8=>'lines'];
+    public const LEGACY=[1=>'Consultar deuda',2=>'Descargar facturas',3=>'Convenios de pago',4=>'Historial de pagos',
         5=>'Medios de pago',6=>'Informar un pago',7=>'Estado del servicio',8=>'Cambiar de servicio',9=>'Hablar con un asesor',0=>'Finalizar atención'];
     public const DEFAULTS=['mode'=>'off','pilot'=>'','welcome'=>'¡Hola! 👋 Soy el asistente virtual.',
         'methods'=>'Consultá con un asesor para conocer los medios de pago.','hours'=>'','timeout'=>15,
         'handoff'=>'Te derivamos a un asesor.','order'=>'1234567890'];
-    public function __construct(private BotAccounts $accounts,private array $cfg,private string $phone,private bool $operator=false) {}
+    public function __construct(private BotAccounts $accounts,private array $cfg,private string $phone,private bool $operator=false)
+    {
+        $this->cfg['flow']??=BotFlow::initial($cfg);
+    }
 
     // El simulador y el transporte de Meta consumen la misma secuencia.
     public static function messages(array $reply): array
@@ -54,11 +61,7 @@ final class WhatsAppBot
 
     private function menu(array &$s): array
     {
-        if (isset($this->cfg['flow'])) return $this->enterFlow($s,'root');
-        $items=[];
-        foreach (str_split($this->cfg['order']) as $key) if ($key!=='8' || !empty($s['multiple'])) $items[$key]=self::MENU[$key];
-        return ['text'=>"📱 Línea {$s['line']}\n¿Qué querés consultar hoy?\n\nElegí una opción o escribí su número. Para hablar con alguien, escribí ASESOR.",
-            'items'=>$items];
+        return $this->enterFlow($s,'root');
     }
 
     private function handoff(array &$s,string $reason): array
@@ -98,7 +101,7 @@ final class WhatsAppBot
     {
         $version=$this->cfg['version']??0;
         if ($s && ($s['version']??0)!==$version && ($s['verified']??'')!=='operator') $s=[];
-        $result=$this->respond($s,$input,$media);
+        $result=$this->consult($s,$input,$media);
         if ($s) $s['version']=$version;
         if (isset($result['topic'],$this->cfg['flow'])) $result['templates']=$this->cfg['flow']['texts'];
         return $result;
@@ -120,7 +123,7 @@ final class WhatsAppBot
             $s=['step'=>'line'];
             if ($step!=='start' || !preg_match('/\d/',$cmd)) {
                 $welcome=$this->cfg['welcome']."\n\n".$t['document'];
-                return ['text'=>$welcome]+(mb_strlen($welcome)<=1024?['buttons'=>['ASESOR'=>'Hablar con un asesor']]:[]);
+                return ['text'=>$welcome]+(mb_strlen($welcome)<=1024?['buttons'=>['ASESOR'=>'Hablar con un asesor','TERCERO'=>'Para otra persona']]:[]);
             }
             $step='line';
         }
@@ -135,24 +138,16 @@ final class WhatsAppBot
             $s['step']='menu';
             return $this->menu($s);
         }
-        if (isset($this->cfg['flow'])) {
-            if ($step==='flow') return $this->followFlow($s,$input);
-            if ($step==='menu') return $this->menu($s);
-        }
-        if ($step==='menu') {
-            if (strlen($cmd)!==1 || !str_contains($this->cfg['order'],$cmd)) return $this->menu($s);
-            $step=$s['step']=['','debt','pdf','plans','history','methods','payment','service','lines'][(int)$cmd];
-            $s['offset']=0;
-            unset($s['filter'],$s['invoice']);
-            $s['choices']=[];
-            $cmd='';
-        }
+        if ($step==='menu') $s['node']='root';
+        if ($step==='flow' || $step==='menu') return $this->followFlow($s,$input);
         return $this->builtin($s,$cmd,$media,$owner,$input);
     }
 
     private function builtin(array &$s,string $cmd,array $media,array $owner,string $input=''):array
     {
-        $step=$s['step'];
+        $step=$s['step']=match($s['step']) {
+            'billing'=>'debt','report'=>'payment',default=>$s['step']
+        };
         $t=($this->cfg['flow']['texts']??[])+BotFlow::TEXTS;
         if ($cmd==='MAS' && !empty($s['more'])) {
             $s['offset']+=7;
@@ -160,10 +155,13 @@ final class WhatsAppBot
         }
         $choice=$s['choices'][$cmd]??null;
         if ($step==='lines') return $this->serviceList($s,$owner,'',$t);
-        if ($step==='methods' || $step==='service') {
+        if ($step==='methods') return $this->methods($s);
+        if ($step==='service') {
             $s['step']='menu';
-            return ['text'=>($step==='methods'?$this->cfg['methods']:('Línea '.($owner['active']?'activa':'inactiva').($owner['blocked']?' · Bloqueo de banda ancha registrado.':'')))."\nEscribí MENÚ para volver."];
+            return ['text'=>('Línea '.($owner['active']?'activa':'inactiva').($owner['blocked']?' · Bloqueo de banda ancha registrado.':''))."\nEscribí MENÚ para volver."];
         }
+        $special=$this->specialAction($s,$cmd,$owner);
+        if ($special!==null) return $special;
         $a=$this->accounts->account($s['client'],$s['line']);
         if ($a['issues'] && !in_array($step,['pdf','history'],true)) {
             $reply=$this->handoff($s,'Revisión · '.$a['issues'][0]);
@@ -171,6 +169,8 @@ final class WhatsAppBot
             return $reply+['issue'=>true];
         }
         switch ($step) {
+            case 'reconnect':
+                return $this->reconnect($s,$owner,$a);
             case 'debt':
                 if (isset($s['downloads'][$input])) {
                     $id=$s['downloads'][$input];
@@ -229,9 +229,20 @@ final class WhatsAppBot
                         $s['step']='menu';
                         return ['text'=>"📄 ".self::display($list[$choice])."\n\nEscribí MENÚ para volver.",'pdf'=>$choice,'number'=>$a['numbers'][$choice]??'' ];
                     }
+                    if (isset($s['attachment'])) {
+                        $ref=$s['attachment'];
+                        return $this->handoff($s,"Comprobante · Factura $choice · $ref")+['proof'=>$choice];
+                    }
                     $s['invoice']=$choice;
                     $s['step']='proof';
                     return ['text'=>"{$list[$choice]}\n".$t['proof']];
+                }
+                if (!$pdf && !$list) {
+                    $ref=$s['attachment']??'Sin adjunto';
+                    return $this->handoff($s,"Pago informado sin factura pendiente · $ref");
+                }
+                if (!$pdf && $choice===null && isset($s['attachment'])) {
+                    return $this->page($s,$list,'Elegí a qué factura corresponde el archivo recibido.',true);
                 }
                 return $this->page($s,$list,$pdf?$t['pdf']:$t['payment'],true);
         }
