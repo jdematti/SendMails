@@ -133,4 +133,23 @@ denied(fn()=>$first->media($otherBranch,$phone,$pdf['id']));
 $first->act('take',$branch,$phone,0,'');
 $first->act('reply',$branch,$phone,0,'Hola 😊 👍 ❤️ 👩‍💻 🇦🇷');
 check($first->thread($branch,$phone,50)['outgoing'][0]['body']==='Hola 😊 👍 ❤️ 👩‍💻 🇦🇷','No se conservaron los emojis al enviar y guardar en SQL.');
+// Un chat antiguo pendiente detrás de 100 chats ya leídos.
+$pdo->beginTransaction();
+try {
+    for ($i=0;$i<=100;$i++) {
+        $number='549777'.(1000000+$i);
+        WhatsAppRepository::insertEvent($branch,"wamid.page.$i",'received',new DateTimeImmutable(),
+            json_encode(['from'=>$number,'type'=>'text','text'=>['body'=>'Página']],JSON_THROW_ON_ERROR));
+    }
+    $pdo->exec("INSERT dbo.SendMail_WhatsAppBranchReads(branch_id,phone,event_id)
+        SELECT branch_id,phone,MAX(id) FROM dbo.SendMail_WhatsAppIncoming
+        WHERE branch_id=$branch AND phone LIKE '549777%' AND phone<>'5497771000000' GROUP BY branch_id,phone");
+    $recent=$first->conversations('549777',$branch,false,false);
+    check(!isset($recent[0]['clients']) && $recent[0]['preview']==='Página','La lista rápida debe incluir vistas previas sin directorio');
+    check(count($recent)===100 && array_sum(array_column($recent,'unread'))===0,'Preparación de los 100 chats recientes');
+    $old=$first->conversations('549777',$branch,true);
+    check(array_column($old,'phone')===['5497771000000'],'No leídos no recupera el chat anterior al límite de 100.');
+} finally {
+    $pdo->rollBack();
+}
 echo "WHATSAPP INBOX OK: sucursales, lectura compartida, aislamiento, migración, toma, reasignacion, respuesta, cierre, reapertura y adjuntos.\n";

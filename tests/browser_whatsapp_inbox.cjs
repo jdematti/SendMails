@@ -29,6 +29,8 @@ function pdfBytes() {
             {id:'2',created_at:date(-1)+' 19:01:00',body:'Imagen de prueba',attachment_name:'Imagen recibida',attachment_type:'image',attachment_url:mediaUrl(2)},
             {id:'1',created_at:date(-1)+' 19:00:00',body:'Hola, envío el comprobante.'},
         ];
+        let releaseDirectory;
+        const directory = new Promise(resolve => { releaseDirectory = resolve; });
         await page.route('**/*',async route=>{
             const url=new URL(route.request().url());
             if (url.protocol==='blob:' || url.protocol==='data:') return route.continue();
@@ -46,7 +48,12 @@ function pdfBytes() {
                     if(url.searchParams.get('download')==='1') activeDownloads++;
                     return route.fulfill({contentType:image?'image/png':'application/pdf',headers:{'Content-Disposition':url.searchParams.get('download')==='1'?'attachment; filename="comprobante.pdf"':'inline'},body:image?png:(badPdf?Buffer.from('%PDF-1.4 invalid'):pdfBytes())}).catch(()=>{});
                 }
-                if (action==='list') return route.fulfill({json:[{branch_id:1,phone:'5491100000010',branch_name:'Olavarría',clients:[{oid:1,name:'Ana Pérez'}],unread:1}]});
+                if (action==='list') {
+                    const row={branch_id:1,phone:'5491100000010',branch_name:'Olavarría',unread:1};
+                    if (url.searchParams.get('quick')==='1') return route.fulfill({json:[row]});
+                    await directory;
+                    return route.fulfill({json:[{...row,clients:[{oid:1,name:'Ana Pérez'}]}]});
+                }
                 if (action==='thread') return route.fulfill({json:{state:{is_closed:0,owner_id:7,owner_name:'Operador',can_reply:true},assignees:[],incoming,outgoing:[{id:'4',body:'Gracias, lo revisamos.',author:'Operador',created_at:date(0)+' 10:03:00'}],more:false}});
                 if (action==='reply') { replies++; replyBodies.push(new URLSearchParams(route.request().postData()).get('body')); }
                 if (route.request().postData()?.includes('filename=')) uploads++;
@@ -56,6 +63,9 @@ function pdfBytes() {
         });
         await page.goto(base+'whatsapp_inbox.php');
         await page.locator('.wa-chat').click(); await page.locator('a.wa-media-link').filter({hasText:'PDF'}).waitFor();
+        assert.equal(await page.locator('#wa-title').innerText(),'+5491100000010','Los mensajes deben aparecer sin esperar al directorio');
+        releaseDirectory();
+        await page.locator('#wa-title').filter({hasText:'Ana Pérez'}).waitFor();
         assert.equal(await page.locator('.wa-day').count(),2);
         assert.equal(await page.locator('.wa-day').last().innerText(),'Hoy');
         assert.equal(await page.locator('#wa-messages small').last().innerText(),'Operador · 10:03');

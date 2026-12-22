@@ -9,6 +9,7 @@ const root=path.resolve(__dirname,'..'), base='http://sendmails.test/';
   page.on('pageerror',e=>errors.push(e.message));
   const html=execFileSync('php',[path.join(__dirname,'inbox_render.php')],{encoding:'utf8'});
   const rows=Array.from({length:80},(_,i)=>({branch_id:1,phone:'5491100'+String(i).padStart(6,'0'),branch_name:'Olavarría',clients:i%3?[{oid:i,name:i%2?'Ana Pérez':'FEDERICO LANDEYRO NOMBRE DE CLIENTE MUY LARGO'}]:[],latest_at:'2026-12-15 12:31:00',preview:i%2?'Hola, envío mi comprobante de pago.':'Documento · comprobante.pdf',unread:i%4===0?0:i%5===0?105:3}));
+  let assignments=0;
   await page.route('**/*',route=>{
    const url=new URL(route.request().url());
    if(url.origin!==new URL(base).origin) return route.abort();
@@ -20,7 +21,11 @@ const root=path.resolve(__dirname,'..'), base='http://sendmails.test/';
     const action=url.searchParams.get('action');
     if(action==='list') return route.fulfill({json:rows});
     if(action==='summary') return route.fulfill({json:{unread:31,latest:1}});
-    if(action==='thread') return route.fulfill({json:{state:{is_closed:0,owner_id:7,owner_name:'Operador de prueba',can_reply:true},assignees:Array.from({length:8},(_,i)=>({id:i+20,full_name:'Responsable de atención '+i})),incoming:[{id:'1',created_at:'2026-12-15 12:00:00',body:'Buenas tardes, envío el comprobante. Gracias.'}],outgoing:[{id:'2',created_at:'2026-12-15 12:01:00',body:'Hola, gracias. Ya lo estamos revisando.',author:'Operador'}],more:false}});
+    if(action==='assignees') {
+     assignments++;
+     return route.fulfill({json:Array.from({length:8},(_,i)=>({id:i+20,full_name:'Responsable de atención '+i}))});
+    }
+    if(action==='thread') return route.fulfill({json:{state:{is_closed:0,owner_id:7,owner_name:'Operador de prueba',can_reply:true},incoming:[{id:'1',created_at:'2026-12-15 12:00:00',body:'Buenas tardes, envío el comprobante. Gracias.'}],outgoing:[{id:'2',created_at:'2026-12-15 12:01:00',body:'Hola, gracias. Ya lo estamos revisando.',author:'Operador'}],more:false}});
     return route.fulfill({json:{ok:true}});
    }
    return route.fulfill({status:404,body:''});
@@ -47,7 +52,10 @@ const root=path.resolve(__dirname,'..'), base='http://sendmails.test/';
   await page.locator('.wa-chat').nth(1).click();
   await page.locator('.wa-outgoing').waitFor();
   assert.equal(await page.locator('#wa-actions').isVisible(),false,'gestión colapsada deja espacio al chat');
+  assert.equal(assignments,0);
   await page.locator('#wa-tools summary').click();
+  await page.getByRole('button',{name:'Reasignar',exact:true}).waitFor();
+  assert.equal(assignments,1);
   assert.ok(await page.getByRole('button',{name:'Cerrar conversación',exact:true}).isVisible());
   assert.ok(await page.getByRole('button',{name:'Reasignar',exact:true}).isVisible());
   await page.keyboard.press('Escape'); assert.equal(await page.locator('#wa-actions').isVisible(),false);
