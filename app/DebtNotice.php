@@ -21,18 +21,35 @@ final class DebtNotice
         return strtr($html, $values);
     }
 
-    public static function subscribers(int $branch): array
+    public static function startDate(?string $value = null): string
     {
+        $today = new DateTimeImmutable('today');
+        if ($value === null) {
+            $start = $today->modify('-1 year');
+            // El 29 de febrero se toma el último día de febrero del año anterior.
+            if ($start->format('m') !== $today->format('m')) $start = $start->modify('-1 day');
+            return $start->format('Y-m-d');
+        }
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        if (!$date || $date->format('Y-m-d') !== $value || $date >= $today || $value < '1753-01-01')
+            throw new InvalidArgumentException('Elegí una fecha de inicio válida anterior a hoy.');
+        return $value;
+    }
+
+    public static function subscribers(int $branch, ?string $from = null): array
+    {
+        $from = self::startDate($from);
         $stmt = BranchRepository::pdo($branch)->prepare("SELECT DISTINCT RTRIM(IdCliente) AS oid
-            FROM FacturasTel WHERE Estado='I' AND Autorizada=1 AND V1_FechaVto < CONVERT(date,?,112)
+            FROM FacturasTel WHERE Estado='I' AND Autorizada=1
+            AND V1_FechaVto >= CONVERT(date,?,112) AND V1_FechaVto < CONVERT(date,?,112)
             AND IdCliente IS NOT NULL AND RTRIM(IdCliente) <> ''");
-        $stmt->execute([date('Ymd')]);
+        $stmt->execute([str_replace('-', '', $from), date('Ymd')]);
         $ids = $stmt->fetchAll(PDO::FETCH_COLUMN);
         $rows = [];
         // Evitar la materialización XML de selecciones grandes y acotar la memoria por lote.
         foreach (array_chunk($ids, 500) as $chunk) {
             $clients = ClientRepository::findByOids($chunk);
-            foreach (self::select($clients, $branch) as $client) {
+            foreach (self::select($clients, $branch, $from) as $client) {
                 $id = $client['oid'];
                 $rows[$id] = array_intersect_key($client, array_flip(['oid','codigo_cliente','razon_social','email','telefono_movil']))
                     + ['lines'=>$client['debt_lines'], 'total'=>array_sum(array_column($client['debt_items'], 2))];
@@ -63,7 +80,7 @@ final class DebtNotice
         return $result;
     }
 
-    public static function select(array $rows, int $branch): array
+    public static function select(array $rows, int $branch, ?string $from = null): array
     {
         $result = [];
         $pdo = BranchRepository::pdo($branch);
@@ -93,8 +110,9 @@ final class DebtNotice
             while ($q = $st->fetch(PDO::FETCH_ASSOC)) $plans[trim($q['client'])][] = $q;
             foreach ($chunk as $i => $row) {
                 $id = $ids[$i];
-                $items = self::items($invoices[$id] ?? [], $plans[$id] ?? [], date('Y-m-d'));
+                $items = self::items($invoices[$id] ?? [], $plans[$id] ?? [], date('Y-m-d'), $from);
                 if (!$items) continue;
+                if ($from !== null) $row['debt_from'] = $from;
                 $row['debt_items'] = $items;
                 $lines = self::lines($items);
                 $row['debt_lines'] = $lines;
@@ -104,13 +122,14 @@ final class DebtNotice
         return $result;
     }
 
-    public static function items(array $invoices, array $plans, string $today): array
+    public static function items(array $invoices, array $plans, string $today, ?string $from = null): array
     {
         $balance = BotAccounts::balance($invoices, $plans, $today);
         if ($balance['issues']) return [];
         $items = [];
         foreach ($invoices as $f) {
             if (empty($balance['details'][$f['id']]['late'])) continue;
+            if ($from !== null && $f['due'] < $from) continue;
             $number = trim((string)$f['number']);
             if ($number === '' || preg_match('/[\x00-\x1f]/', $number)) return [];
             $due = implode('/', array_reverse(explode('-', $f['due'])));
@@ -167,7 +186,7 @@ final class DebtNotice
     public static function verify(array $context, int $branch): void
     {
         if (!isset($context['debt_lines'])) return;
-        $current = self::select([$context], $branch);
+        $current = self::select([$context], $branch, $context['debt_from'] ?? null);
         if (($current[0]['debt_lines'] ?? null) !== $context['debt_lines']
             || (isset($context['debt_items'][0][3]) && array_column($context['debt_items'], 3) !== array_column($current[0]['debt_items'], 3)))
             throw new RuntimeException('La deuda cambió desde la revisión. Prepará un nuevo aviso.');

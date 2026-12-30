@@ -30,6 +30,15 @@ try:
             p.wait_for_selector('#debtStatus.alert')
             assert p.is_hidden('#waitModal') and 'Error simulado' in p.inner_text('#debtStatus')
             assert '53 de 53' in p.inner_text('#summary')
+            original=p.input_value('#debtFrom')
+            assert '$220,50' in p.locator('#debtRows tr').first.inner_text()
+            for start,count,total in [('2000-01-01',54,'$520,50'),(original,53,'$220,50')]:
+                p.fill('#debtFrom',start)
+                assert p.is_disabled('#review')
+                p.click('#refresh')
+                p.wait_for_function("!document.getElementById('debtApp').inert")
+                assert f'{count} de {count}' in p.inner_text('#summary')
+                assert total in p.locator('#debtRows tr').first.inner_text()
             p.click('#next')
             assert p.locator('#debtRows input:checked').count()==3
             p.click('#none')

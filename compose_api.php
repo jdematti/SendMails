@@ -28,7 +28,7 @@ try {
             if ($kind !== 'campaign' || !$branch || (int)($request['branch'] ?? 0) !== $branch)
                 throw new RuntimeException('La sucursal cambió. Recargá Avisos de deuda.');
             if ($request['action'] === 'debt_list') {
-                $result = DebtNotice::subscribers($branch);
+                $result = DebtNotice::subscribers($branch, $input['debt_from'] ?? null);
                 break;
             }
             if ($id) {
@@ -42,6 +42,7 @@ try {
                 break;
             }
             if (!$input['ids']) throw new RuntimeException('Seleccioná al menos un abonado.');
+            $input['debt_from'] = DebtNotice::startDate($input['debt_from'] ?? null);
             if (!empty($request['immediate'])) $input['scheduled_at'] = date('Y-m-d\TH:i');
             elseif (strtotime($input['scheduled_at']) <= time()) throw new RuntimeException('Elegí una fecha y hora futuras.');
             $review = ComposeService::review($kind, $input, true);

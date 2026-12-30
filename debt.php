@@ -3,7 +3,7 @@ declare(strict_types=1);
 require __DIR__ . '/app/bootstrap.php';
 Auth::requirePermission('campaign.prepare');
 $pageTitle = 'Avisos de deuda';
-$pageSubtitle = 'Un aviso por abonado y canal, con todas las facturas impagas cuyo primer vencimiento fue anterior a hoy.';
+$pageSubtitle = 'Un aviso por abonado y canal con las facturas impagas cuyo primer vencimiento está dentro del período elegido.';
 $mail = TemplateRepository::all(true, true);
 $wa = array_filter(WhatsAppRepository::readyTemplates('campaign'), [WhatsAppRepository::class,'isDebtTemplate']);
 $config = ['branch'=>BranchRepository::currentId(), 'csrf'=>csrf_token(),
@@ -15,6 +15,9 @@ require __DIR__.'/app/layout/header.php';
 <section class="card" id="setup">
 <form id="debtForm">
 <div class="form-grid">
+    <div class="field"><label for="debtFrom">Primer vencimiento desde</label>
+    <input type="date" id="debtFrom" name="debt_from" required min="1753-01-01" max="<?= date('Y-m-d', strtotime('yesterday')) ?>" value="<?= DebtNotice::startDate() ?>">
+    <span class="hint">Hasta ayer, inclusive. Cambiá la fecha y pulsá Actualizar deudas.</span></div>
     <div class="field"><label for="channel">Canal de envío</label>
     <select name="channel" id="channel"><option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="both">Email + WhatsApp</option></select></div>
     <div class="field"><label for="when">Cuándo enviar</label>

@@ -4,7 +4,7 @@
     const config = JSON.parse($('debtConfig').textContent);
     const form = $('debtForm'), picked = new Set(), size = 50;
     const money = n => '$' + (n/100).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
-    let loaded = false, rows = [], matches = [], page = 0, omitted = 0, id = 0, revision = 0;
+    let loadedFrom = '', rows = [], matches = [], page = 0, omitted = 0, id = 0, revision = 0;
     const status = $('debtStatus');
     const modal = $('waitModal'), messageBox = modal.querySelector('.wait-dialog span:last-child');
     const defaultMessage = messageBox.textContent;
@@ -47,11 +47,12 @@
         $('later').hidden = $('when').value === 'now';
         $('schedule').required = !$('later').hidden;
         $('schedule').disabled = $('later').hidden;
-        $('review').disabled = !picked.size || (!$('mailField').hidden && !$('mailTemplate').value)
+        const stale = loadedFrom !== $('debtFrom').value;
+        $('review').disabled = stale || !picked.size || (!$('mailField').hidden && !$('mailTemplate').value)
             || (!$('waField').hidden && !$('waTemplate').value);
         let total = 0, invoices = 0;
         for (const r of rows) if (picked.has(r.oid)) { total += r.total; invoices += r.lines.length - 1; }
-        $('summary').textContent = picked.size+' de '+rows.length+' abonados seleccionados · '+invoices+' facturas · '+money(total)
+        $('summary').textContent = stale && loadedFrom ? 'Fecha modificada. Actualizá las deudas para aplicar el nuevo período.' : picked.size+' de '+rows.length+' abonados seleccionados · '+invoices+' facturas · '+money(total)
             + (omitted ? ' · '+omitted+' cuentas sin deuda verificable o sin ficha de cliente' : '');
     }
     function draw() {
@@ -86,13 +87,16 @@
         page = 0; draw();
     }
     function load() {
+        if (!$('debtFrom').reportValidity()) return;
         run('Consultando facturas y convenios de la sucursal…',async () => {
-            const data = await request('debt_list');
+            const from = $('debtFrom').value;
+            const data = await request('debt_list',{input:{debt_from:from}});
+            const previousRows = new Set(rows.map(r=>r.oid));
             rows = data.rows; omitted = data.omitted;
             const previous = new Set(picked);
             picked.clear();
-            for (const r of rows) if (!loaded || previous.has(r.oid)) picked.add(r.oid);
-            loaded = rows.length > 0;
+            for (const r of rows) if (previous.has(r.oid) || (!previousRows.has(r.oid) && (loadedFrom !== from || !previousRows.size))) picked.add(r.oid);
+            loadedFrom = from;
             filter();
         });
     }
@@ -104,6 +108,7 @@
     }
     form.onsubmit = event => {
         event.preventDefault();
+        if ($('review').disabled || loadedFrom !== $('debtFrom').value) return;
         run('Revalidando saldos y destinatarios…',async () => {
             const input = Object.fromEntries(new FormData(form));
             input.ids = [...picked];
@@ -120,7 +125,7 @@
                 $('example').add(new Option(r.codigo_cliente+' · '+r.razon_social+' · '+channel,oid));
             }
             const c = result.counts;
-            $('counts').textContent = input.name+' · '+recipients.size+' abonados · '+emails.size+' emails · '+phones.size+' WhatsApp · '
+            $('counts').textContent = input.name+' · Vencimientos desde '+loadedFrom.split('-').reverse().join('/')+' · '+recipients.size+' abonados · '+emails.size+' emails · '+phones.size+' WhatsApp · '
                 +(immediate ? 'Al confirmar' : 'Inicio '+result.scheduled_at);
             $('omissions').textContent = (picked.size-recipients.size)+' abonados sin envío. Email: '+c.email_invalid+' inválidos, '+c.email_excluded+' excluidos, '+c.email_duplicates+' duplicados. WhatsApp: '+c.phone_invalid+' inválidos, '+c.phone_excluded+' excluidos, '+c.phone_duplicates+' duplicados.'
                 + (result.attachments.length ? ' Adjuntos: '+result.attachments.map(f=>f.name).join(', ') : '');
@@ -149,6 +154,7 @@
     $('prev').onclick = () => { page--; draw(); };
     $('next').onclick = () => { page++; draw(); };
     $('refresh').onclick = () => load();
+    $('debtFrom').oninput = options;
     $('filter').oninput = filter;
     $('channel').onchange = $('when').onchange = options;
     if (!$('mailTemplate').value && $('waTemplate').value) $('channel').value = 'whatsapp';

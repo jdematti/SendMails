@@ -6,6 +6,7 @@ final class ComposeService
     public static function input(array $data): array
     {
         $result = [];
+        if (isset($data['debt_from'])) $result['debt_from'] = DebtNotice::startDate((string)$data['debt_from']);
         foreach (['name', 'channel', 'scheduled_at', 'q', 'due_date', 'status', 'snb', 'email', 'phone', 'client_name', 'manual_emails', 'whatsapp_header_image_url', 'whatsapp_header_media_id', 'whatsapp_text', 'whatsapp_edit_id'] as $key) {
             $result[$key] = is_scalar($data[$key] ?? null) ? trim((string) $data[$key]) : '';
         }
@@ -162,7 +163,7 @@ final class ComposeService
                 if (($hasEmail && !$mailDebt) || ($wa !== null && !$waDebt))
                     throw new RuntimeException('Incluí {{facturas_vencidas}} en ambos canales.');
                 $before = count($rows);
-                $rows = DebtNotice::select($rows, (int)BranchRepository::currentId());
+                $rows = DebtNotice::select($rows, (int)BranchRepository::currentId(), $input['debt_from'] ?? null);
                 $omitted = $before - count($rows);
                 if ($mailDebt && $rows) {
                     $brand = InvoiceRepository::defaultTemplate();
