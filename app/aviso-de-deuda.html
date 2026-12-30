@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="es" xmlns="http://www.w3.org/1999/xhtml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  <title>Aviso de Pago Pendiente - Infracom Coopelectric</title>
+  <style type="text/css">
+    @import url('https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@300;400;600;700;800&display=swap');
+
+    body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; background-color: #eef1f7; }
+    table, tr, td { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; vertical-align: top; }
+    img { border: 0; height: auto; line-height: 100%; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; display: block; }
+    p { margin: 0; }
+    a[x-apple-data-detectors='true'] { color: inherit !important; text-decoration: none !important; }
+
+    @media only screen and (max-width: 620px) {
+      .tr-stack {display:block!important}
+      .tr-stack > td {display:none!important}
+      .tr-stack > td.col-pago {display:block!important;width:100%!important;box-sizing:border-box;margin-bottom:4px}
+      .wrap { table-layout:fixed; width: 100% !important; }
+      .col-data { display: block !important; width: 100% !important; }
+      .col-data td { border-right: none !important; border-bottom: 1px solid #dfe6f0 !important; }
+      .col-data:last-child td { border-bottom: none !important; }
+      .pad-main { padding: 28px 18px !important; }
+      .pad-footer { padding: 24px 18px !important; }
+      .btn-cta { display: block !important; }
+      .social-wrap { padding: 0 10px !important; }
+    }
+    @media only screen and (max-width:480px) {
+      .debt th,.debt td { font-size:12px!important;padding:12px 3px!important; }
+      .debt tfoot td { font-size:14px!important; }
+      .pad-main {padding:20px 9px!important}
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#eef1f7;font-family:'Nunito Sans',Arial,Helvetica,sans-serif;color:#1a2e44;">
+
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#eef1f7;padding:32px 12px;">
+    <tr>
+      <td align="center" style="vertical-align:top;">
+
+        <table role="presentation" class="wrap" width="600" cellspacing="0" cellpadding="0" border="0"
+          style="width:100%;max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 6px 28px rgba(10,30,60,0.12);">
+
+          <tr>
+            <td style="background:#ffffff;padding:0;text-align:center;">
+              <a href="https://{{web}}" target="_blank" style="display:block;">
+                <img src="https://facturas.{{web}}/img/mail/enc_mail_ola.png"
+                  width="600" alt="Infracom" border="0"
+                  style="width:100%;max-width:600px;height:auto;display:block;">
+              </a>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="height:5px;background:linear-gradient(90deg,#e11d48 0%,#ff4d4d 55%,#e11d48 100%);font-size:0;line-height:0;">&nbsp;</td>
+          </tr>
+
+          <tr>
+            <td class="pad-main" style="padding:34px 36px 0;text-align:center;">
+              <p style="font-size:22px;font-weight:800;color:#e11d48;margin:0 0 6px;line-height:1.2;">
+                Aviso de facturas vencidas
+              </p>
+              <p style="font-size:16px;font-weight:400;color:#5a6e85;margin:0;line-height:1.6;">
+                Hola <span style="color:#2999c9;font-weight:700;">{{razon_social}}</span>. <br/>Verificamos en nuestro sistema que tenés un saldo pendiente de pago. Te sugerimos regularizarlo para evitar recargos o cortes de servicio.
+              </p>
+            </td>
+          </tr>
+
+          <tr>
+            <td class="pad-main" style="padding:24px 36px;">
+
+              {{facturas_vencidas}}
+
+            </td>
+          </tr>
+
+			<tr>
+            <td style="padding:0 36px 15px;text-align:center;">
+              <!-- Tarjeta de aviso de QR -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
+                style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; margin-bottom:15px;">
+                <tr>
+                  <td style="padding:15px;">
+                    <p style="font-size:14px; font-weight:600; color:#1b4da0; margin:0; line-height:1.4;">
+                      &#128179; Recordá que podés pagar cada factura con su QR, desde cualquier billetera virtual.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:18px 36px 0;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr><td style="border-top:1px solid #e4ecf5;font-size:0;line-height:0;">&nbsp;</td></tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:0 36px 25px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr><td style="border-top:1px solid #e4ecf5;font-size:0;line-height:0;">&nbsp;</td></tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:0 36px 30px;text-align:center;">
+              <p style="margin:0 0 18px;font-size:15px;font-weight:800;color:#1b4da0;text-transform:uppercase;letter-spacing:0.5px;">
+                Medios de Pago Habilitados
+              </p>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+
+                <tr class="tr-stack">
+                  <td class="col-pago" width="32%" style="background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid #e4ecf5;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td width="20" style="color:#2999c9;font-size:14px;vertical-align:middle;">&#10004;</td>
+                        <td style="font-size:12px;color:#5a6e85;font-weight:700;vertical-align:middle;text-align:left;">Provincia NET</td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td class="space-pago" width="2%" style="font-size:0;line-height:0;">&nbsp;</td>
+                  <td class="col-pago" width="32%" style="background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid #e4ecf5;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td width="20" style="color:#2999c9;font-size:14px;vertical-align:middle;">&#10004;</td>
+                        <td style="font-size:12px;color:#5a6e85;font-weight:700;vertical-align:middle;text-align:left;">Pronto Pago</td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td class="space-pago" width="2%" style="font-size:0;line-height:0;">&nbsp;</td>
+                  <td class="col-pago" width="32%" style="background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid #e4ecf5;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td width="20" style="color:#2999c9;font-size:14px;vertical-align:middle;">&#10004;</td>
+                        <td style="font-size:12px;color:#5a6e85;font-weight:700;vertical-align:middle;text-align:left;">Pago Fácil</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <tr><td colspan="5" style="height:8px;font-size:0;line-height:0;">&nbsp;</td></tr>
+
+                <tr class="tr-stack">
+                  <td class="col-pago" width="32%" style="background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid #e4ecf5;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td width="20" style="color:#2999c9;font-size:14px;vertical-align:middle;">&#10004;</td>
+                        <td style="font-size:12px;color:#5a6e85;font-weight:700;vertical-align:middle;text-align:left;">Banco Nación</td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td class="space-pago" width="2%" style="font-size:0;line-height:0;">&nbsp;</td>
+                  <td class="col-pago" width="32%" style="background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid #e4ecf5;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td width="20" style="color:#2999c9;font-size:14px;vertical-align:middle;">&#10004;</td>
+                        <td style="font-size:12px;color:#5a6e85;font-weight:700;vertical-align:middle;text-align:left;">Mercado Pago</td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td class="space-pago" width="2%" style="font-size:0;line-height:0;">&nbsp;</td>
+                  <td class="col-pago" width="32%" style="background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid #e4ecf5;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td width="20" style="color:#2999c9;font-size:14px;vertical-align:middle;">&#10004;</td>
+                        <td style="font-size:12px;color:#5a6e85;font-weight:700;vertical-align:middle;text-align:left;">PagoMisCuentas</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <tr><td colspan="5" style="height:8px;font-size:0;line-height:0;">&nbsp;</td></tr>
+
+                <tr class="tr-stack">
+                  <td class="col-pago" width="32%" style="background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid #e4ecf5;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td width="20" style="color:#2999c9;font-size:14px;vertical-align:middle;">&#10004;</td>
+                        <td style="font-size:12px;color:#5a6e85;font-weight:700;vertical-align:middle;text-align:left;">T. Crédito/Débito</td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td class="space-pago" width="2%" style="font-size:0;line-height:0;">&nbsp;</td>
+                  <td class="col-pago" width="32%" style="background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid #e4ecf5;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td width="20" style="color:#2999c9;font-size:14px;vertical-align:middle;">&#10004;</td>
+                        <td style="font-size:12px;color:#5a6e85;font-weight:700;vertical-align:middle;text-align:left;">Cámara Empresaria</td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td class="space-pago" width="2%" style="font-size:0;line-height:0;">&nbsp;</td>
+                  <td class="col-pago" width="32%" style="background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid #e4ecf5;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td width="20" style="color:#2999c9;font-size:14px;vertical-align:middle;">&#10004;</td>
+                        <td style="font-size:12px;color:#5a6e85;font-weight:700;vertical-align:middle;text-align:left;">Transferencia</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <tr><td colspan="5" style="height:8px;font-size:0;line-height:0;">&nbsp;</td></tr>
+
+                <tr class="tr-stack">
+                  <td class="col-pago" width="32%" style="background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid #e4ecf5;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td width="20" style="color:#2999c9;font-size:14px;vertical-align:top;padding-top:1px;">&#10004;</td>
+                        <td style="font-size:12px;color:#5a6e85;font-weight:700;vertical-align:middle;text-align:left;">Centro de Pago<br><span style="font-size:10px;font-weight:400;color:#8fa5be;">Moreno 2822</span></td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td class="space-pago" width="2%" style="font-size:0;line-height:0;">&nbsp;</td>
+                  <td class="col-pago" width="32%" style="background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid #e4ecf5;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td width="20" style="color:#2999c9;font-size:14px;vertical-align:top;padding-top:1px;">&#10004;</td>
+                        <td style="font-size:12px;color:#5a6e85;font-weight:700;vertical-align:middle;text-align:left;">AYM Pagos<br><span style="font-size:10px;font-weight:400;color:#8fa5be;">Vte. López 3218</span></td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td class="space-pago" width="2%" style="font-size:0;line-height:0;">&nbsp;</td>
+                  <td class="col-pago" width="32%" style="background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid #e4ecf5;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td width="20" style="color:#2999c9;font-size:14px;vertical-align:middle;">&#10004;</td>
+                        <td style="font-size:12px;color:#5a6e85;font-weight:700;vertical-align:middle;text-align:left;">Débito Automático</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+              </table>
+            </td>
+          </tr>
+
+		  <tr>
+            <td style="padding:10px 36px 20px;text-align:center;">
+              <p style="margin:0;font-size:12px;color:#8fa5be;line-height:1.5;">
+                Si ya abonaste estas facturas en las últimas 48 horas hábiles, por favor desestimá este correo.
+              </p>
+            </td>
+          </tr>
+
+          <tr>
+            <td class="pad-footer" style="background:#111c2d;padding:28px 36px;text-align:center;">
+
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:0 auto 18px;">
+                <tr>
+                  <td style="padding-right:8px;vertical-align:middle;">
+                    <a href="https://facebook.com/{{facebook}}" target="_blank" aria-label="Facebook" style="display:block;background:#1877f2;border-radius:10px;width:42px;height:42px;line-height:42px;text-decoration:none;">
+                      <table role="presentation" width="42" height="42" cellspacing="0" cellpadding="0" border="0">
+                        <tr><td style="vertical-align:middle;text-align:center;">
+                          <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABvklEQVR42u2YsUpcQRSGv5NdN0UkbCcSEIJsWputUoQQNU1ewMo+3UKsLdJImuQZfABLwT5dLNwFxcKkECERVCJhCSlMfpstbCR7r+vd2Xv/H6aamXPnfHNmzpkLlmVZFVaMewGSakAbeAksAE+B5o0G8PNGOwb2gUPgc0RcTCR5STOSNiR9V36t3nUd9THt+DtgHXg07o2oF+z8NLAFvE4lEusFOv8Q2AZepHQUHxT4rY+pOV8YAEnPgbcpXsZFRcD7FFLuWABIagGvUk3HRUTASqq7X1QWWM45788gZe4APeAS6AONQf0wBZynXu3VJP3OUeHtSZqf+IeGpFYO508lzZblDsjjyKeI+FEWAI9zzNkqUxZoZhx/CXwrE4CsEXAWESoTgEbG8f0yP4aG0d+qA8AACtada3RJb4DOLd1zwLMM5n4BX4Yc24uItRTeAk+ApRFmjWFtHVX9CPSqDqBbZQD/gIMqA/gaEf0qA+iNypABGEDFAYyiEOoCH27pawOLGWydApv/GXMVEScTsU2SOhn/B+76MWQABmAABmAABmAABmAABmAABmAABmAABmAABmAABmBZlmXdj64BxHM1I66Ck4MAAAAASUVORK5CYII=" width="24" height="24" alt="Facebook" border="0" style="display:block;width:24px;height:24px;margin:0 auto;">
+                        </td></tr>
+                      </table>
+                    </a>
+                  </td>
+                  <td style="padding-right:8px;vertical-align:middle;">
+                    <a href="https://instagram.com/{{instagram}}" target="_blank" aria-label="Instagram" style="display:block;background:linear-gradient(145deg,#833ab4 0%,#fd1d1d 50%,#fcb045 100%);border-radius:10px;width:42px;height:42px;line-height:42px;text-decoration:none;">
+                      <table role="presentation" width="42" height="42" cellspacing="0" cellpadding="0" border="0">
+                        <tr><td style="vertical-align:middle;text-align:center;">
+                          <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAFV0lEQVR42u2aa4hVVRTH/+vOnYeZpNPDKEyhMHtBEZlFWRhq9vhgpaHiB+mlpSk1qSSE0MuiUhGSAkHKxBKx+lBkYWD4IYqyD6aOaRmV+BpBrWmaGX998Awdt+fe87jn3Huh84eB2eeevV57rbXXXvtIOXLkyJEjR47/KywtQkCDpCslDZV0kaRBkpok9fe91k9Si2/c99ufvmd/S+r0jf+S1CXpqKQ/JO2TtN3MTtbcekAD8CDwIdBB9dABbPR4N9RK+WlAO7VHOzCtmoq3AOuoP7wP9Ms0BwAtkj6VdHuZ17ok/SbpiKQOL3aPJ7T3AEmtXj5plTREUnOZ97dIutPMOrNa/VIrvxOYB1wBFDPOOSOAJ4EfS8iyPivmUwOY/eMJ01CjBDwb6AqQa3oWzHYGKD+uDnaiMQFG2J3qogCTAqw8rwbKXgM8CtzhPJ8TIN+UNBlvCNh6ilVW/nGgxyfDWsdD3ZzwUVqMC8Ahh3hblZXvD3QGrPIY3ztznd+ORgmDQgT+l0s6z3m2KSXFzgcuiPDqxU4J3YfLfP9/7vw2UNJVaRhgqDPulrQzocKjgaXALqBL0kFJB7wktgtYBtwWMHWvdw7wo1fSVt+43atBysmeSOgZjmvtS0BjFLAlRlX3FXCTQ+MW4Hfv905gVgCfPQ6dx9IwwDMO0W0x5hqwEOhNUNr2AosA89ErAsOBs0rw+8ahsShMxiiZvNEZd8Sw39uSHk5o+4KkFyRdCjxkZphZj+fqpdARInv1DAAsKKH8QUlrvET6q/dsiKSxkqZLGuy8P0PST5JeisC2I4F+oYo877jVexHmjCzh9m8AA8rMOxt4DTgZEA6jIvBd7cxbksYu4FqRCHNeCaA908yeMrOSJ0MzO2FmbZIecfgUJL0aZb3ihkAhQQiErcLNAcfl5Wb2VuQzutkqSUudx7cCo2M6cDELDwjDRGd8WNJzCaJvsZcvytEO84BiLUJggjNea2bHYndqToXKmhDaFXtv6iEgaViKZbM7d5i/LqiWBzRG9QDgHJ3eBpdvq0sCd26zpHOrnQOIwZCEPOL0LE9WKE9s4XoiCNUXt8d0+iWHJF1SgQHcw0zfBUlU9KZhgO6YQu91xpW0zca7tM2MGB7Tk4UHhOETZzwVGJigAj1H0rQQ2hUvXhYG2OiMWyPW8S5eDGjEbIyZM3qyCAEL2b+/DujOzALmxlj92ZKecB5/aWZbYxqxJiEgSQsDEtAyYCUwqIzig4A3Ja0ISGbzE+waoSFQTOABLRGquO+8xqlbz8+UNBlYJ+kzSb/4iqdxkqZ4IXOGQc3s2wiytqSweGesyrPOEXNzjLkrUrj0XBmD3yZn7uIsckBrjHp+jqR5CVeiV1Kbmc2KMac1i13gcFIDeEZYLumGmGeCLySNNLPXYxrNle1QGiEw3nGrbqA5Ia2RwMvA98AJH80TwDZgCXBjQtqNAXeEd6dhgBEBcXmtUgAwoFyLLCatqwPkTOViZFeAK6VyK2xmx8u1yGJirDM+ImmHUrLueseyPwNNqhN4l6M7HBk3pMlgYoB7za8jAzwdIN/9aTIoANsDkuE9daD8BE8WP3YAhbQZPRBg5R5gAdBYA8UbgbYA5QEmZ8V0dYlqbQ8wH7je+5IsK/7NwHXefeXuErK8U2nLqZwATZI+DmhUuBXcAZ26pur7606oc9Erbvo+lbsw5PyyWdJdZtaVpes1Aavq8EPJd5MWaJXsDD/UgeLbgUm1ysAG3AusBfZXUekDwAfAfZVme0vZIMP13+fyg330Bzq8SjVFjpYY4+WV/Tr1uXx7SHM0R44cOXLkyJEjFP8CAKAUsf0gAS0AAAAASUVORK5CYII=" width="24" height="24" alt="Instagram" border="0" style="display:block;width:24px;height:24px;margin:0 auto;">
+                        </td></tr>
+                      </table>
+                    </a>
+                  </td>
+                  <td style="vertical-align:middle;">
+                    <a href="https://api.whatsapp.com/send/?phone={{whatsapp}}&text&app_absent=0" target="_blank" aria-label="WhatsApp" style="display:block;background:#25d366;border-radius:10px;width:42px;height:42px;line-height:42px;text-decoration:none;">
+                      <table role="presentation" width="42" height="42" cellspacing="0" cellpadding="0" border="0">
+                        <tr><td style="vertical-align:middle;text-align:center;">
+                          <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAFZUlEQVR42u2aa4iWRRTH/7Ouut5W07XUctMU++CyKoagK10tPyTdKSuUbmoFgUQU0cUKCoQwpCSSTAgz7IJ+EiqzqMw1S1RCli3LSm3VbTV3M3V1f33YWXgZ5rns+zzP+675/mE/zL5nzn/OeWbOnDkzUgkllFBCCSWctzCFJAOGSpog6XJJgyQNsD+dkPS3pJ8kNRpj/vpfeBfoA9wCvAU0Eh+NwErgJqDPuWj4aOA1oJnkaAaWAaPPBcOH2y93ivRxCngTGNYjYwDwkKSlkoZGiDZLapR0QNI/kpA0UNIoGx+GR/RvkfSEMWZ1T/nqg4EPI77cemA+UB1DX7WVXR8xk9YCg3rCWt8TsnafB6oS6B9mdRwJ4NgNjCqW8ROA3z2DOgMsBypTnmXLgXYP36/AuEIbfzGwzzOY34DpGfLWBTh9LzCiUMb3t1PPxTc20cmavwqo9/DvAPoVwgHveMg/AfoXcAYOADZ5xrEqa+LbPKRbgQFFiEGDgO2e8dyV5dR31/2hokXhzjFdBBx0xtQEDMmC7AWPt2eHyNcAC4AHgUszdMIsoMMZ17K0SSqBFofkvRD5B4DTObI7AZOhE1Y5YzuR6q4ALHYITgKXBMhe4Rjfhesy3hmOO3xL0yTY6ShfGSL7aUDW9nHG8eBlTywoT0NxjceYSQGyIz3rsQvtQbMmJQeM8GSKc6L6lcXQfYPT3m2M2RUgOyHkhFkuaWFmpS1jmiRtdP59YxoOuMZpbwyRvTBC19yMd8YNTntWGg6Y4rS/CJE9EqGrPmMHfOa0xycqoNhsy13TIyPkTwbEgAPA8IwdIJuc5aIuyQwY46zp48aYP0PWYaukjzw/tUuaY4w5ouzR4LTHJXGAe6aPU65+3Za5XJ5CGC9Jh532kCQOcA85bTGi8TZJ65x/95L0dpbZYA5aIz5itxxwymnHPW8v9nyJ2ZIeKYADenuWX94OOOa0L4i5Jx+SdL9nKbwKXJ+xAwY77eNJImq1p95X3o3+z3l2g3/DTpG2XwVQm8+S8aTtdyRxQLk9WeViSjf6G2CNxwmnbbW3PKDPeiu3C7gb6BWTr8wz3tqk+6pbf1vUzf4VwOaA3OA7t4gaUHf42dYW+kZwTfWcPyqSOmBF3DpARDVpU8glxwZghi2edITI/RF2Rwg85ch/m0ZmdbujtBUYmIeevsC7KdwRXhnCscORfSkNB/SzRudiXp66DPB4SLochY6g3B6Y5JGfksq+Yu/hcvEDUJZAXw2wLQ8HbA3R+b57bZbmAeMqz2DmJtRpgFsDLll8aAImBuiqBc468o+mfcr60hOZK1LSXQesBo4FTPsPQmqQZcAWp8/+qB0j3/Jz7LJ4grxjBnCfjRXzgTERfZ70jGuR0gYwzbPHDlYRAVztqQPWJ4lPYWTPOkRbimx8LXDUk2bXZkX4lUO2pIjGTwMOe6b+gqwIKz2XHdOLZPydQJvH+BVZkt7skB0NOhUC47N4uwMMsS/QfFiXybrPIX8j6JbHXkjca98NdN0eHwQeS2ObtI8tF9g8wIfVQO+sp537ynONfbPzY0Tysh94Brgsz1rE0wFPYrCJz5KkZTYTYyBjJf2Sgh+3S9oi6XtJe2yBtcX+lvtOcKqkayVNDqlYNUmaZ4zZVIig8zA9B2ftibIqLfviBI44Nbx9klZJukfSTElrJZ1J8Tt02ErzZGPMfGNMc6G2nHJPsoHdg9cBC4Pe6AFjgVeAhgRffC/wYpbvAE2EA2bYddsm6WtJn9u/3caYjm44cqI6L1knqfOusVqdFxa50bvZxpoGSdskbTbGNBQz2+wqMszMapuxz92K+963hBJKKKGEEs5f/AcZyJkuHPLP3wAAAABJRU5ErkJggg==" width="24" height="24" alt="WhatsApp" border="0" style="display:block;width:24px;height:24px;margin:0 auto;">
+                        </td></tr>
+                      </table>
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:0 0 10px;font-size:13px;font-weight:700;color:#a0b4cc;letter-spacing:0.3px;">
+                {{domicilio}}
+              </p>
+
+              <p style="margin:0 0 10px;font-size:11px;color:#4a6275;line-height:1.7;">
+                Si este correo llegó a tu casilla de no deseados, marcalo como seguro<br>para recibirlo correctamente en el futuro.
+              </p>
+
+              <p style="margin:0;font-size:11px;color:#4a6275;">
+                Para más información visitá&nbsp;
+                <a href="https://{{web}}" target="_blank"
+                  style="color:#2999c9;text-decoration:none;font-weight:700;">
+                  {{web}}
+                </a>
+              </p>
+
+            </td>
+          </tr>
+
+          <tr>
+            <td style="height:5px;background:linear-gradient(90deg,#1b4da0 0%,#2999c9 55%,#1b4da0 100%);font-size:0;line-height:0;">&nbsp;</td>
+          </tr>
+
+        </table>
+
+        <table role="presentation" class="wrap" width="600" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:600px;">
+          <tr>
+            <td style="padding:14px 0 0;text-align:center;">
+              <p style="margin:0;font-size:11px;color:#8fa5be;">
+                © Infracom Coopelectric · Todos los derechos reservados.
+              </p>
+            </td>
+          </tr>
+        </table>
+
+      </td>
+    </tr>
+  </table>
+
+<p style="text-align:center;padding:14px;font-size:12px"><a style="color:#5a6e85" href="{{url_baja}}">Cancelar suscripción</a></p>
+</body>
+</html>

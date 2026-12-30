@@ -25,6 +25,15 @@ final class MailerService
             '{{unsubscribe_url}}' => $unsubscribeUrl,
         ];
 
+        if (!empty($client['debt_items']) && str_contains($content, DebtNotice::TOKEN)) {
+            $values[DebtNotice::TOKEN] = DebtNotice::table($client['debt_items']);
+            foreach (['{{razon_social}}', '{{codigo_cliente}}'] as $key) {
+                $values[$key] = htmlspecialchars($values[$key], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            }
+        } elseif (isset($client['debt_lines'])) {
+            $values['{{facturas_vencidas}}'] = implode('<br>', array_map(
+                static fn($line) => htmlspecialchars($line, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $client['debt_lines']));
+        }
         return strtr($content, $values);
     }
 
@@ -132,6 +141,7 @@ final class MailerService
 
             $delivered = false;
             try {
+                if (isset($context['debt_lines'])) DebtNotice::verify($context, (int)$item['branch_id']);
                 if (trim((string) $smtp['host']) === '' || trim((string) $smtp['from_email']) === '') {
                     throw new RuntimeException('La configuracion SMTP de la sucursal esta incompleta.');
                 }
@@ -266,6 +276,7 @@ final class MailerService
             'razon_social' => 'Cliente de ejemplo',
             'plan_contratado' => 'Plan Premium',
             'email' => $toEmail,
+            'debt_items' => DebtNotice::SAMPLE,
             'telefono_movil' => '2284 000000',
             'localidad' => 'OLAVARRIA',
             'provincia' => 'BUENOS AIRES',

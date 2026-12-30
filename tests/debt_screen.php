@@ -1,0 +1,28 @@
+<?php
+declare(strict_types=1);
+if (PHP_SAPI !== 'cli') exit(1);
+require __DIR__.'/test_bootstrap.php';
+$db=Database::pdo();
+if (isset($argv[1])) {
+    foreach (['SendMail_Queue','SendMail_WhatsAppQueue'] as $table) {
+        $rows=$db->query("SELECT client_oid,context_json FROM dbo.$table WHERE scheduled_at='20990115 12:30:00' AND status='pending' ORDER BY client_oid")->fetchAll();
+        if(count($rows)!==2 || array_column($rows,'client_oid')!==['1','2'] ||
+            !str_contains($rows[0]['context_json'],'$220,50')) throw new RuntimeException("Cola inesperada $table");
+    }
+    echo "OK programación en ambas colas\n";
+    exit;
+}
+$db->exec("ALTER TABLE FacturasTel ADD FEmision date, NroLegal varchar(30), V2_FechaVto date, V2_M_Final decimal(18,2), FPago date;
+    CREATE TABLE GMS_Convenios(IdCnvP int,IdCliente varchar(10),Estado int,NCuotas int,NFacts int,StrFacts varchar(500));
+    CREATE TABLE GMS_CuotasCnvP(IdCnvP int,NCuota int,Estado varchar(2),Monto float,FactsAfectadas varchar(500),Vencimiento date,FPago date)");
+$db->exec("UPDATE FacturasTel SET Estado='P';
+    UPDATE FacturasTel SET Estado='I',V1_FechaVto='20200101',V2_FechaVto='20200110',V2_M_Final=110.25,NroLegal=Id WHERE CAST(IdCliente AS int)<=53;
+    INSERT FacturasTel(Id,IdCliente,Estado,Autorizada,V1_FechaVto,V2_FechaVto,V2_M_Final,NroLegal)
+    VALUES('extra','1','I',1,'20200103','20200113',110.25,'OTRA'),
+          ('today','54','I',1,'".date('Ymd')."','20990101',200,'HOY')");
+Settings::saveWhatsapp(['graph_version'=>'v25.0','waba_id'=>'fixture','phone_number_id'=>'fixture','access_token'=>'fixture-only','is_enabled'=>true],1);
+$db->exec("INSERT dbo.SendMail_WhatsAppTemplates(branch_id,meta_template_id,name,language,category,status,components_json,body_variables_json,is_active)
+    VALUES(1,'fixture-debt','aviso_deuda_detalle','es_AR','UTILITY','APPROVED','[{\"type\":\"BODY\",\"text\":\"Hola {{1}}. Detalle {{2}}. Total {{3}}.\"}]','[]',1)");
+$body=DebtNotice::preset(InvoiceRepository::defaultTemplate());
+$id=TemplateRepository::save(null,'Deuda','Deuda {{codigo_cliente}}',$body,true);
+if(TemplateRepository::find($id)['html_body']!==$body) throw new RuntimeException('El HTML cambió al guardar');

@@ -128,6 +128,17 @@ final class WhatsAppBusinessService
 
         $body = [];
         $custom=self::bodyValues($template['body_parameter_values']??[]);
+        if (WhatsAppRepository::isDebtTemplate($template)) {
+            $lines = $context['debt_lines'] ?? [];
+            if (count($lines) < 2 || $custom) throw new RuntimeException('Falta el detalle automático de deuda.');
+            $context['debt_total'] = str_replace('Total de facturas vencidas ', '', array_pop($lines));
+            $context['debt_detail'] = implode(' | ', $lines);
+        }
+        foreach ($custom as $key => $value) {
+            if ($value !== '{{facturas_vencidas}}') continue;
+            if (empty($context['debt_lines'])) throw new RuntimeException('Falta el detalle de deuda.');
+            $custom[$key] = implode(' | ', $context['debt_lines']);
+        }
         foreach($custom as $key=>$value) if(!in_array((string)$key,$bodyParameters,true)) throw new RuntimeException('La variable {{'.$key.'}} no pertenece a esta plantilla.');
         foreach ($variables as $index => $variable) {
             $parameter = [

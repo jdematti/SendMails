@@ -1,4 +1,4 @@
-param([switch]$BotOnly, [switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly, [switch]$MailOnly, [switch]$WhatsAppPreviewOnly, [switch]$CampaignMediaOnly, [switch]$TemplateEditOnly, [switch]$WhatsAppBrowserOnly, [switch]$TemplateCreateOnly, [ValidateSet('.\SQLEXPRESS','(localdb)\SendMailsTests')][string]$SqlServer='.\SQLEXPRESS')
+param([switch]$DebtOnly, [switch]$BotOnly, [switch]$Browser, [switch]$Smoke, [switch]$AccessOnly, [switch]$AccessBrowser, [switch]$InboxOnly, [switch]$ProspectsOnly, [switch]$MailOnly, [switch]$WhatsAppPreviewOnly, [switch]$CampaignMediaOnly, [switch]$TemplateEditOnly, [switch]$WhatsAppBrowserOnly, [switch]$TemplateCreateOnly, [ValidateSet('.\SQLEXPRESS','(localdb)\SendMailsTests')][string]$SqlServer='.\SQLEXPRESS')
 $Browser = $Browser -or $Smoke
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
@@ -22,6 +22,15 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la base temporal local.' }
     $created=$true
     $env:SENDMAILS_TEST_DATABASE=$testName
+    if ($DebtOnly) {
+        Run-Php 'integration.php'
+        Run-Php 'debt_screen.php'
+        & python (Join-Path $PSScriptRoot 'debt_screen.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Error en pantalla de deuda' }
+        & php (Join-Path $PSScriptRoot 'debt_screen.php') verify
+        if ($LASTEXITCODE -ne 0) { throw 'Error en colas de deuda' }
+        return
+    }
     Run-Php 'bot.php'
     if ($BotOnly) {
         Run-Php 'access.php'

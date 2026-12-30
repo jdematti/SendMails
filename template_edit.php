@@ -52,6 +52,10 @@ try {
                 'is_active' => 1,
                 'attachments_json' => $sourceTemplate['attachments_json'] ?? null,
             ];
+        } elseif (!$draftId && query_string('preset') === 'debt') {
+            $template['name'] = 'Aviso de deuda';
+            $template['subject'] = 'Facturas vencidas · Cliente {{codigo_cliente}}';
+            $template['html_body'] = DebtNotice::preset(InvoiceRepository::defaultTemplate());
         } elseif (!$htmlOnly && !$draftId) {
             $template['html_body'] = TemplateRepository::blankHtml();
         }
@@ -356,6 +360,7 @@ require __DIR__ . '/app/layout/header.php';
     <div class="card template-preview-card">
         <h2>Vista previa</h2>
         <iframe sandbox="" class="preview-frame" data-template-preview srcdoc="<?= trim((string) $template['html_body']) === '' ? '' : e(MailerService::renderCampaignHtml((string) $template['html_body'], [
+            'debt_items' => DebtNotice::SAMPLE,
             'codigo_cliente' => '0001',
             'razon_social' => 'Cliente de ejemplo',
             'plan_contratado' => 'Plan Premium',
@@ -418,6 +423,7 @@ require __DIR__ . '/app/layout/header.php';
     });
 
     const sampleValues = {
+        facturas_vencidas: <?= json_encode(DebtNotice::table(DebtNotice::SAMPLE), JSON_HEX_TAG) ?>,
         codigo_cliente: '0001',
         razon_social: 'Cliente de ejemplo',
         plan_contratado: 'Plan Premium',
@@ -477,7 +483,7 @@ require __DIR__ . '/app/layout/header.php';
         const hasUnsubscribePlaceholder = /{{\s*(url_baja|unsubscribe_url)\s*}}/i.test(html);
         let output = html;
         Object.entries(sampleValues).forEach(([key, value]) => {
-            output = output.replace(new RegExp('{{\\s*' + escapeRegExp(key) + '\\s*}}', 'gi'), value);
+            output = output.replace(new RegExp('{{\\s*' + escapeRegExp(key) + '\\s*}}', 'gi'), () => value);
         });
         if (!hasUnsubscribePlaceholder) {
             const footer = '<div style="margin:24px auto 0;padding:16px 12px;text-align:center;font-family:Arial,sans-serif;font-size:12px;line-height:1.5;color:#64748b;">'

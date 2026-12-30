@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class TemplateRepository
 {
-    public static function all(bool $onlyActive = false): array
+    public static function all(bool $onlyActive = false, bool $debtOnly = false): array
     {
         Schema::ensure();
         $where = [];
@@ -14,6 +14,7 @@ final class TemplateRepository
             $where[] = $branchWhere;
             $params += $branchParams;
         }
+        if ($debtOnly) $where[] = "CHARINDEX('{{facturas_vencidas}}', html_body) > 0";
         if ($onlyActive) {
             $where[] = 'is_active = 1';
         }

@@ -105,7 +105,7 @@ final class ComposeService
         return ['counts' => $counts, 'email_rows' => $emailRows, 'phone_rows' => $phoneRows];
     }
 
-    public static function review(string $kind, array $input): array
+    public static function review(string $kind, array $input, bool $debtOnly = false): array
     {
         if ($input['name'] === '') throw new RuntimeException('Ingresa un nombre para identificar el envio.');
         $date = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $input['scheduled_at']);
@@ -131,8 +131,7 @@ final class ComposeService
                 if($kind!=='campaign') throw new RuntimeException('La edición completa está disponible para campañas.');
                 $wa=WhatsAppTemplateEdit::approved($input['whatsapp_template_id'],$input['whatsapp_edit_id'],$input['whatsapp_text']);
             }
-            $category = $kind === 'invoice' ? 'UTILITY' : 'MARKETING';
-            if (!$wa || !WhatsAppRepository::isTemplateReady($wa) || $wa['category'] !== $category) throw new RuntimeException('Selecciona una plantilla WhatsApp aprobada y configurada.');
+            if (!$wa || !WhatsAppRepository::isTemplateReady($wa) || !WhatsAppRepository::matchesSource($wa, $kind)) throw new RuntimeException('Selecciona una plantilla WhatsApp aprobada y configurada.');
             $config = Settings::whatsapp();
             WhatsAppBusinessService::assertConfigured($config);
             WhatsAppTemplateEdit::assertSendable($config,$wa);
@@ -140,6 +139,42 @@ final class ComposeService
         }
         $rows = self::recipients($kind, $input, $template ?? []);
         if (!$rows) throw new RuntimeException('No hay destinatarios disponibles para esa seleccion.');
+        $omitted = null;
+        if ($kind === 'campaign') {
+            $mailDebt = $hasEmail && str_contains((string)$template['html_body'], DebtNotice::TOKEN);
+            $waValues = $wa !== null && ($input['whatsapp_text_mode'] ?? '') !== 'full'
+                ? WhatsAppBusinessService::bodyValues($input['whatsapp_body_values'] ?? []) : [];
+            $automaticDebt = $wa && WhatsAppRepository::isDebtTemplate($wa);
+            if ($debtOnly && (($hasEmail && !$mailDebt) || ($wa && !$automaticDebt)
+                || $input['whatsapp_text_mode'] !== 'variables' || $input['recipient_source'] !== 'clients'
+                || $input['manual_emails'] !== '')) {
+                throw new RuntimeException('Elegí plantillas de deuda vigentes y abonados de la sucursal.');
+            }
+            if ($automaticDebt && $waValues) throw new RuntimeException('El aviso de deuda completa sus tres variables automáticamente.');
+            $waDebt = $automaticDebt || in_array(DebtNotice::TOKEN, $waValues, true);
+            if ($hasEmail && str_contains((string)$template['subject'], DebtNotice::TOKEN))
+                throw new RuntimeException('Colocá el detalle de deuda solo en el cuerpo del mail.');
+            foreach ($waValues as $v) if (str_contains($v, DebtNotice::TOKEN) && $v !== DebtNotice::TOKEN)
+                throw new RuntimeException('Usá {{facturas_vencidas}} como único valor de la variable.');
+            if ($mailDebt || $waDebt) {
+                if (($input['recipient_source'] ?? 'clients') !== 'clients' || trim($input['manual_emails']) !== '')
+                    throw new RuntimeException('Para deuda seleccioná solo clientes, sin emails manuales.');
+                if (($hasEmail && !$mailDebt) || ($wa !== null && !$waDebt))
+                    throw new RuntimeException('Incluí {{facturas_vencidas}} en ambos canales.');
+                $before = count($rows);
+                $rows = DebtNotice::select($rows, (int)BranchRepository::currentId());
+                $omitted = $before - count($rows);
+                if ($mailDebt && $rows) {
+                    $brand = InvoiceRepository::defaultTemplate();
+                    foreach ($rows as $i => $recipient) {
+                        foreach ($recipient['debt_items'] as $j => $item) {
+                            $rows[$i]['debt_items'][$j][4] = InvoiceCrypto::invoiceUrl($brand['web'], $brand['loc_prefix'], $item[3]);
+                        }
+                    }
+                }
+                if (!$rows) throw new RuntimeException('No hay facturas vencidas con deuda verificable en la selección.');
+            }
+        }
         $blockedEmails = [];
         if ($kind === 'campaign' && $input['channel'] !== 'whatsapp') {
             $emails = array_column($rows, 'email');
@@ -148,6 +183,10 @@ final class ComposeService
         $result = self::classify($kind, $rows, $input['channel'], $blockedEmails, $blockedPhones, (string) ($config['country_code'] ?? '54'));
         if (($input['channel'] !== 'whatsapp' && !$result['email_rows']) || ($input['channel'] !== 'email' && !$result['phone_rows'])) {
             throw new RuntimeException('No hay destinatarios habilitados para uno de los canales elegidos. Ajusta la seleccion o el canal.');
+        }
+        if ($omitted !== null) {
+            $result['counts']['debt_omitted'] = $omitted;
+            $result['counts']['selected'] += $omitted;
         }
         $waPreview=null;
         if ($wa !== null) {
@@ -162,6 +201,11 @@ final class ComposeService
             $values=($input['whatsapp_text_mode']??'variables')==='full'?[]:WhatsAppBusinessService::bodyValues($input['whatsapp_body_values']??[]);
             if($kind!=='campaign' && $values) throw new RuntimeException('Las variables de facturas se completan con sus datos originales.');
             $wa['body_parameter_values']=$values;
+            if ($omitted !== null) foreach ($result['phone_rows'] as $recipient) {
+                $preview = WhatsAppBusinessService::templatePreview($config, $wa, $recipient);
+                if (mb_strlen($preview['body']) > 1024)
+                    throw new RuntimeException('El detalle de '.$recipient['codigo_cliente'].' supera 1.024 caracteres. Enviá su aviso por mail.');
+            }
             $waPreview=WhatsAppBusinessService::templatePreview($config,$wa,$result['phone_rows'][0]);
             $waPreview['time']=$date->format('H:i');
         }

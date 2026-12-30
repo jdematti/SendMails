@@ -30,10 +30,25 @@ final class WhatsAppRepository
         return array_map([self::class, 'normalizeTemplateRow'], $stmt->fetchAll());
     }
 
+    public static function isDebtTemplate(array $template): bool
+    {
+        return ($template['category'] ?? '') === 'UTILITY'
+            && ($template['template_name'] ?? $template['name'] ?? '') === 'aviso_deuda_detalle'
+            && self::bodyParameters($template) === ['1','2','3'];
+    }
+
+    public static function matchesSource(array $template, string $source): bool
+    {
+        if (($template['template_name'] ?? $template['name'] ?? '') === 'aviso_deuda_detalle') {
+            return $source === self::SOURCE_CAMPAIGN && self::isDebtTemplate($template);
+        }
+        return $template['category'] === self::categoryForSource($source);
+    }
+
     public static function readyTemplates(string $sourceType): array
     {
-        return array_values(array_filter(self::templates($sourceType, true), static function (array $template): bool {
-            return self::isTemplateReady($template);
+        return array_values(array_filter(self::templates('', true), static function (array $template) use ($sourceType): bool {
+            return self::matchesSource($template, $sourceType) && self::isTemplateReady($template);
         }));
     }
 
@@ -191,6 +206,7 @@ final class WhatsAppRepository
 
     public static function templateVariables(array $template): array
     {
+        if (self::isDebtTemplate($template)) return ['razon_social','debt_detail','debt_total'];
         $variables = json_decode((string) ($template['body_variables_json'] ?? '[]'), true);
         if (!is_array($variables)) {
             return [];
@@ -227,7 +243,7 @@ final class WhatsAppRepository
             throw new RuntimeException('Selecciona al menos un destinatario.');
         }
         $template = self::findTemplate($templateId);
-        if (!$template || !self::isTemplateReady($template) || (string) $template['category'] !== self::categoryForSource($sourceType)) {
+        if (!$template || !self::isTemplateReady($template) || !self::matchesSource($template, $sourceType)) {
             throw new RuntimeException('Selecciona una plantilla de WhatsApp aprobada y configurada para este envio.');
         }
         $branchId = BranchRepository::normalizeBranchIdFromRows($rows);

@@ -41,6 +41,7 @@ final class WhatsAppMailerService
                     continue;
                 }
 
+                if (isset($context['debt_lines'])) DebtNotice::verify($context, $branchId);
                 $config = Settings::whatsapp($branchId);
                 $response = WhatsAppBusinessService::sendTemplate($config, '+' . ltrim($phone,'+'), $item, $context);
                 $providerId = trim((string) ($response['messages'][0]['id'] ?? ''));

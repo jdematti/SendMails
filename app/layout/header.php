@@ -19,6 +19,7 @@ $campaignItems = [
     ['href' => 'activity.php?kind=campaign', 'label' => 'Ver campañas', 'pages' => ['campaigns.php'], 'kind'=>'campaign'],
 ];
 $invoiceItems = [
+    ['href' => 'debt.php', 'label' => 'Avisos de deuda', 'pages' => ['debt.php']],
     ['href' => 'invoices.php', 'label' => 'Preparar Facturas', 'pages' => ['invoices.php']],
     ['href' => 'activity.php?kind=invoice', 'label' => 'Ver facturas', 'pages' => ['invoice_sends.php'], 'kind'=>'invoice'],
 ];

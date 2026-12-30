@@ -21,6 +21,37 @@ try {
     // Authentication and branch validation are complete. Other tabs need not wait for this query.
     session_write_close();
     switch ($request['action'] ?? '') {
+        case 'debt_list':
+        case 'debt_review':
+        case 'debt_preview':
+            $branch = (int) BranchRepository::currentId();
+            if ($kind !== 'campaign' || !$branch || (int)($request['branch'] ?? 0) !== $branch)
+                throw new RuntimeException('La sucursal cambió. Recargá Avisos de deuda.');
+            if ($request['action'] === 'debt_list') {
+                $result = DebtNotice::subscribers($branch);
+                break;
+            }
+            if ($id) {
+                $draft = DraftRepository::find($id, $kind);
+                if (empty($draft['payload']['debt']) || $draft['state'] !== 'review' || (int)$draft['revision'] !== $revision)
+                    throw new RuntimeException('La revisión cambió. Volvé a preparar el aviso.');
+            }
+            if ($request['action'] === 'debt_preview') {
+                if (!$id) throw new RuntimeException('Revisá el envío primero.');
+                $result = DebtNotice::preview($draft['payload']['review'], (string)($request['oid'] ?? ''));
+                break;
+            }
+            if (!$input['ids']) throw new RuntimeException('Seleccioná al menos un abonado.');
+            if (!empty($request['immediate'])) $input['scheduled_at'] = date('Y-m-d\TH:i');
+            elseif (strtotime($input['scheduled_at']) <= time()) throw new RuntimeException('Elegí una fecha y hora futuras.');
+            $review = ComposeService::review($kind, $input, true);
+            $mailIds = array_map('strval',array_column($review['email_rows'],'oid'));
+            $phoneIds = array_map('strval',array_column($review['phone_rows'],'oid'));
+            $result = DraftRepository::save($id, $kind, $input['name'], ['input'=>$input,'debt'=>true,'review'=>$review], $revision, 'review')
+                + ['counts'=>$review['counts'],'emailIds'=>$mailIds,'phoneIds'=>$phoneIds,
+                   'attachments'=>$review['preview']['attachments'],'scheduled_at'=>$review['scheduled_at'],
+                   'example'=>DebtNotice::preview($review,$mailIds[0] ?? $phoneIds[0])];
+            break;
         case 'meta_submit':
             if($kind!=='campaign' || $input['channel']==='email' || $input['whatsapp_text_mode']!=='full') throw new RuntimeException('Elegí el modo de texto completo de WhatsApp.');
             $result=['meta_edit'=>WhatsAppTemplateEdit::submit($input['whatsapp_template_id'],$input['whatsapp_text'],$input['whatsapp_header_media_id'])];

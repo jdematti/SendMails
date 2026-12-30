@@ -36,6 +36,10 @@
         const id=form.elements.whatsapp_template_id.value;
         if(parameterTemplate===id) return;
         parameterTemplate=id; $('waParameters').replaceChildren();
+        if(form.elements.whatsapp_template_id.selectedOptions[0]?.dataset.debt === '1'){
+            $('waParametersHelp').textContent='Nombre, facturas vencidas y total se completan automáticamente por cliente.';
+            return;
+        }
         const keys=config.waBodyParameters?.[id] || [];
         for(const key of keys) {
             const field=document.createElement('div'), label=document.createElement('label'), value=document.createElement('input');
@@ -180,6 +184,7 @@
         }
         const c = result.counts;
         $('reviewOmissions').textContent = 'Email: ' + c.email_invalid + ' sin dirección válida, ' + c.email_excluded + ' excluidos o dados de baja, ' + c.email_duplicates + ' duplicados. WhatsApp: ' + c.phone_invalid + ' sin celular válido, ' + c.phone_excluded + ' bajas, ' + c.phone_duplicates + ' duplicados.' + ((c.email_not_authorized || c.phone_not_authorized) ? ' Sin autorización: ' + c.email_not_authorized + ' por email y ' + c.phone_not_authorized + ' por WhatsApp.' : '');
+        if (c.debt_omitted !== undefined) $('reviewOmissions').textContent += ' Sin facturas vencidas o con deuda sin verificar: ' + c.debt_omitted + '.';
         $('reviewTest').hidden = !result.preview.test;
         $('reviewTest').textContent = 'Modo prueba: los emails irán a ' + result.preview.test_email + '. Las facturas reales no se marcarán como enviadas. WhatsApp, si está seleccionado, usa los destinatarios reales.';
         $('reviewSchedule').textContent = 'Inicio: ' + result.scheduled_at;

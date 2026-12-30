@@ -28,7 +28,8 @@ require __DIR__ . '/app/layout/template_drafts.php';
     <section class="card">
         <div class="toolbar">
             <h2>Plantillas disponibles</h2>
-            <a class="btn secondary" href="template_edit.php?mode=html" data-wait>Nueva desde HTML</a>
+            <a class="btn secondary" href="template_edit.php?mode=html&amp;preset=debt" data-wait>Aviso de deuda</a>
+            <a class="btn secondary" href="template_edit.php?mode=html"  data-wait>Nueva desde HTML</a>
             <a class="btn" href="template_edit.php" data-wait>Nueva plantilla</a>
         </div>
         <div class="table-wrap">

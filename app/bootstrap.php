@@ -48,6 +48,7 @@ require_once __DIR__ . '/DraftRepository.php';
 require_once __DIR__ . '/TemplateDraft.php';
 require_once __DIR__ . '/ProspectRepository.php';
 require_once __DIR__ . '/ProspectImport.php';
+require_once __DIR__ . '/DebtNotice.php';
 require_once __DIR__ . '/ComposeService.php';
 require_once __DIR__ . '/WorkerControl.php';
 require_once __DIR__ . '/BotRuntime.php';
