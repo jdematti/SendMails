@@ -10,7 +10,7 @@ require __DIR__ . '/header.php';
 <section class="quick-start" aria-label="Empezar un envío">
     <?php if (Auth::can('campaign.prepare')): ?><a class="task-choice" href="send.php"><strong>Crear campaña <span aria-hidden="true">→</span></strong><span>Promociones y novedades para tus clientes.</span></a><?php endif; ?>
     <?php if (Auth::can('invoice.prepare')): ?><a class="task-choice" href="invoices.php"><strong>Preparar facturas <span aria-hidden="true">→</span></strong><span>Elegí un vencimiento y enviá las facturas.</span></a><?php endif; ?>
-    <?php if (Auth::can('campaign.prepare')): ?><a class="task-choice" href="debt.php"><strong>Avisos de deuda <span aria-hidden="true">→</span></strong><span>Revisá y enviá el detalle de facturas vencidas por abonado.</span></a><?php endif; ?>
+    <?php if (Auth::can('campaign.prepare')): ?><a class="task-choice" href="debt.php" data-wait><strong>Avisos de deuda <span aria-hidden="true">→</span></strong><span>Revisá y enviá el detalle de facturas vencidas por abonado.</span></a><?php endif; ?>
 </section>
 <p class="workflow-help">En 3 pasos: <strong>elegí destinatarios → revisá el mensaje → confirmá.</strong> Podés guardar un borrador y seguir después.</p>
 <?php if (Auth::can('history.view')): ?>

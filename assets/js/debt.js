@@ -6,6 +6,8 @@
     const money = n => '$' + (n/100).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
     let loaded = false, rows = [], matches = [], page = 0, omitted = 0, id = 0, revision = 0;
     const status = $('debtStatus');
+    const modal = $('waitModal'), messageBox = modal.querySelector('.wait-dialog span:last-child');
+    const defaultMessage = messageBox.textContent;
     async function request(action, extra = {}) {
         const response = await fetch('compose_api.php', {
             method:'POST', headers:{'Content-Type':'application/json',Accept:'application/json'},
@@ -19,14 +21,24 @@
         const app = $('debtApp');
         if (app.inert) return;
         app.inert = true;
-        status.className = 'hint';
-        status.textContent = message;
-        try { await task(); status.textContent = ''; }
+        app.setAttribute('aria-busy','true');
+        status.className = '';
+        status.textContent = '';
+        messageBox.textContent = 'Espere… ' + message;
+        modal.classList.add('show');
+        modal.setAttribute('aria-hidden','false');
+        try { await task(); }
         catch (error) {
             status.className = 'alert error';
             status.textContent = error.message;
             status.scrollIntoView({block:'center'});
-        } finally { app.inert = false; }
+        } finally {
+            modal.classList.remove('show');
+            modal.setAttribute('aria-hidden','true');
+            messageBox.textContent = defaultMessage;
+            app.removeAttribute('aria-busy');
+            app.inert = false;
+        }
     }
     function options() {
         const channel = $('channel').value;

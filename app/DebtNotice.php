@@ -29,6 +29,7 @@ final class DebtNotice
         $stmt->execute([date('Ymd')]);
         $ids = $stmt->fetchAll(PDO::FETCH_COLUMN);
         $rows = [];
+        // Evitar la materialización XML de selecciones grandes y acotar la memoria por lote.
         foreach (array_chunk($ids, 500) as $chunk) {
             $clients = ClientRepository::findByOids($chunk);
             foreach (self::select($clients, $branch) as $client) {
@@ -66,16 +67,20 @@ final class DebtNotice
     {
         $result = [];
         $pdo = BranchRepository::pdo($branch);
-        foreach (array_chunk($rows, 300) as $chunk) {
+        foreach (array_chunk($rows, 1000) as $chunk) {
             $ids = array_map(static fn($r) => trim((string)$r['oid']), $chunk);
             if (in_array('', $ids, true)) throw new RuntimeException('Cliente sin identificador.');
             $marks = implode(',', array_fill(0, count($ids), '?'));
             $invoices = $plans = [];
+            // Solo los convenios activos necesitan verificar referencias a facturas pagadas.
             $st = $pdo->prepare("SELECT RTRIM(IdCliente) client, Id id, RTRIM(Estado) status, Autorizada authorized,
                 CONVERT(char(10),FEmision,23) issued, RTRIM(NroLegal) number,
                 CONVERT(char(10),V1_FechaVto,23) due, CONVERT(char(10),V2_FechaVto,23) second,
                 V1_M_Final firstAmount,V2_M_Final secondAmount,CONVERT(char(10),FPago,23) paid
-                FROM FacturasTel WHERE IdCliente IN ($marks) AND Estado IN ('I','C','P')
+                FROM FacturasTel f WHERE IdCliente IN ($marks) AND
+                    (f.Estado IN ('I','C') OR (f.Estado='P' AND EXISTS (
+                        SELECT 1 FROM GMS_Convenios c WHERE c.IdCliente=f.IdCliente AND c.Estado=2
+                    )))
                 ORDER BY V1_FechaVto,Id");
             $st->execute($ids);
             while ($f = $st->fetch(PDO::FETCH_ASSOC)) $invoices[trim($f['client'])][] = $f;
