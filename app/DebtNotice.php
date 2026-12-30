@@ -96,7 +96,8 @@ final class DebtNotice
                 V1_M_Final firstAmount,V2_M_Final secondAmount,CONVERT(char(10),FPago,23) paid
                 FROM FacturasTel f WHERE IdCliente IN ($marks) AND
                     (f.Estado IN ('I','C') OR (f.Estado='P' AND EXISTS (
-                        SELECT 1 FROM GMS_Convenios c WHERE c.IdCliente=f.IdCliente AND c.Estado=2
+                        SELECT 1 FROM GMS_Convenios c
+                        WHERE c.IdCliente = f.IdCliente COLLATE Modern_Spanish_CI_AS AND c.Estado=2
                     )))
                 ORDER BY V1_FechaVto,Id");
             $st->execute($ids);

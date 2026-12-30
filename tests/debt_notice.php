@@ -48,6 +48,8 @@ if (getenv('SENDMAILS_TEST_DATABASE')) {
     if (!preg_match('/^SendMails_Agility_Test_[a-f0-9]{12}$/D',$dbName)) exit(1);
     $db = BranchRepository::$db = new PDO('sqlsrv:Server=.\SQLEXPRESS;TrustServerCertificate=1;Database='.$dbName);
     $db->exec(file_get_contents(__DIR__.'/bot_accounts.sql'));
+    $db->exec("ALTER TABLE FacturasTel ALTER COLUMN IdCliente varchar(10) COLLATE SQL_Latin1_General_CP850_CI_AS NULL;
+        ALTER TABLE GMS_Convenios ALTER COLUMN IdCliente varchar(10) COLLATE Modern_Spanish_CI_AS NULL");
     $db->exec("INSERT FacturasTel VALUES(5,'a','654321','I',1,'20240101','E','20240111','20240121',100,110,null)");
     $selected = DebtNotice::select([['oid'=>'a'],['oid'=>'b'],['oid'=>'c']],1);
     expectDebt(count($selected)===2);

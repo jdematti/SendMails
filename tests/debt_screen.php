@@ -15,8 +15,9 @@ if (isset($argv[1])) {
     echo "OK programación en ambas colas\n";
     exit;
 }
-$db->exec("ALTER TABLE FacturasTel ADD FEmision date, NroLegal varchar(30), V2_FechaVto date, V2_M_Final decimal(18,2), FPago date;
-    CREATE TABLE GMS_Convenios(IdCnvP int,IdCliente varchar(10),Estado int,NCuotas int,NFacts int,StrFacts varchar(500));
+$db->exec("ALTER TABLE FacturasTel ALTER COLUMN IdCliente nvarchar(80) COLLATE Modern_Spanish_CI_AS NULL;
+    ALTER TABLE FacturasTel ADD FEmision date, NroLegal varchar(30), V2_FechaVto date, V2_M_Final decimal(18,2), FPago date;
+    CREATE TABLE GMS_Convenios(IdCnvP int,IdCliente varchar(10) COLLATE SQL_Latin1_General_CP850_CI_AS,Estado int,NCuotas int,NFacts int,StrFacts varchar(500));
     CREATE TABLE GMS_CuotasCnvP(IdCnvP int,NCuota int,Estado varchar(2),Monto float,FactsAfectadas varchar(500),Vencimiento date,FPago date)");
 $start=str_replace('-','',DebtNotice::startDate());
 $db->exec("UPDATE FacturasTel SET Estado='P';
