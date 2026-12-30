@@ -198,7 +198,7 @@ final class WhatsAppInbox
             unset($item['payload_json']);
         }
         unset($item);
-        $outgoing = self::query("SELECT TOP ($limit) r.id,r.created_at,r.body,r.attachment_name,r.attachment_type,CASE WHEN r.user_id=0 THEN 'Bot WhatsApp' ELSE u.full_name END author
+        $outgoing = self::query("SELECT TOP ($limit) r.id,r.created_at,r.body,r.attachment_name,r.attachment_type,CASE WHEN r.user_id=-1 THEN 'Respuesta automática' WHEN r.user_id=0 THEN 'Bot WhatsApp' ELSE u.full_name END author
             FROM dbo.SendMail_WhatsAppReplies r LEFT JOIN dbo.SendMail_Users u ON u.id=r.user_id
             WHERE r.branch_id=? AND r.phone=? ORDER BY r.id DESC", [$branch, $phone])->fetchAll();
         return ['state' => $state, 'incoming' => $incoming, 'outgoing' => $outgoing,
@@ -258,6 +258,8 @@ final class WhatsAppInbox
                 if ($owner !== $this->userId || $state['is_closed'] || !$state['can_reply']) {
                     throw new DomainException('Para responder debes tomar la conversacion y estar dentro de las 24 horas del ultimo mensaje.');
                 }
+                if (str_contains($body,'{{') || str_contains($body,'}}'))
+                    throw new DomainException('Completá todos los campos de la respuesta antes de enviar.');
                 $file = $upload === null ? null : self::attachment($upload);
                 $maxLength = $file ? 1024 : 4096;
                 if ((!$file && $body === '') || mb_strlen($body) > $maxLength) {

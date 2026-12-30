@@ -118,8 +118,9 @@ foreach (($payload['entry'] ?? []) as $payloadEntry) {
             $timestamp = (int) ($message['timestamp'] ?? 0);
             $eventAt = $timestamp > 0 ? (new DateTimeImmutable('@' . $timestamp))->setTimezone($timezone) : null;
             $stored = $message;
-            $botEnabled = $from && $receiver !== '' && BotRuntime::enabled(BotRuntime::config($branchId),$from);
-            if ($botEnabled) $stored['from']=$from;
+            $botConfig = $from && $receiver !== '' ? BotRuntime::config($branchId) : null;
+            $botEnabled = $botConfig && BotRuntime::enabled($botConfig,$from);
+            if ($botConfig) $stored['from']=$from;
             if ($botEnabled && preg_match('/\d{6}/',preg_replace('/\D/','',$text))) {
                 $stored['text']['body']='[Número privado]';
             }
@@ -135,9 +136,9 @@ foreach (($payload['entry'] ?? []) as $payloadEntry) {
             $normalizedText = preg_replace('/\s+/', ' ', trim($normalizedText)) ?? $normalizedText;
             if ($from !== null && in_array($normalizedText, ['BAJA', 'STOP', 'CANCELAR', 'CANCELACION', 'NO RECIBIR', 'NO QUIERO RECIBIR'], true)) {
                 WhatsAppRepository::recordOptOut($branchId, $from, WhatsAppRepository::SOURCE_CAMPAIGN, 'Solicitud recibida por WhatsApp: ' . $text);
-                if ($botEnabled) BotRuntime::reset($branchId,$from);
-            } elseif ($botEnabled && $receiver === (string)($config['phone_number_id']??'')) {
-                BotRuntime::enqueue($branchId,$from,$message,$receiver);
+                BotRuntime::reset($branchId,$from);
+            } elseif ($botConfig && $receiver === (string)($config['phone_number_id']??'')
+                && BotRuntime::enqueue($branchId,$from,$message,$receiver,$botConfig)) {
                 $chats[$branchId.':'.$from]=[$branchId,$from];
             }
         }

@@ -1,5 +1,26 @@
 # Bot de WhatsApp para SendMails
 
+## Saludo automático y aviso de audio
+
+En **Bot WhatsApp → Configuración → Respuestas automáticas de la sucursal**, quienes administran Meta pueden editar y activar cada respuesta por separado. Guardá la configuración en cada sucursal. Ambos avisos vienen habilitados por defecto, incluso para sucursales sin configuración previa.
+
+- **Saludo.** Se aplica con el bot apagado y a teléfonos fuera del piloto. No interrumpe chats tomados por un operador ni derivados a atención humana. Por defecto se envía como máximo una vez cada 24 horas por teléfono y sucursal. Se puede elegir cada mensaje u otro intervalo. La frecuencia se cuenta desde el último saludo registrado en la cola.
+- **Horario de atención.** Escribí los días y el horario en el campo de la sucursal. El texto reemplaza {{horario}} en el saludo. Si el campo queda vacío, se omite la línea completa que contiene la variable. Mantenela en un renglón separado. El horario también se usa en la derivación del bot y no restringe las horas de envío.
+- **Audios.** Cada nota de voz o audio recibe solo el aviso de texto, aun con el bot activo o un operador asignado. Si se desactiva este aviso, el audio queda en la bandeja sin respuesta automática. La sesión del bot se conserva.
+- **Seguimiento.** Los avisos aparecen como Respuesta automática en el chat. Comparten la cola y la pausa del proceso, respetan la exclusión por comandos de baja y no reenvían el mismo evento de Meta. No se envían avisos para eventos de más de 15 minutos.
+
+## Respuestas rápidas de la bandeja
+
+En una conversación tomada y dentro de la ventana de respuesta, pulsá **⚡** junto al mensaje o escribí **/**. Buscá por texto o atajo. Las coincidencias con el último mensaje recibido aparecen primero. Revisá la respuesta, elegí **Insertar borrador** y ajustá el texto en el chat antes de enviar. Se inserta donde está el cursor o reemplaza la selección. Podés cerrar con Escape.
+
+Los 13 atajos iniciales son /recibido, /factura, /pendiente, /comprobante, /acreditado, /reconexion, /soporte, /tercero, /linea, /recordatorio, /audio, /reclamo y /clave. Confirmá que un pago está acreditado o una orden fue ingresada antes de usar una respuesta que lo afirme.
+
+Con permiso para gestionar conversaciones de otros, abrí **⚡ Respuestas** en el panel de chats. Elegí la sucursal, editá una respuesta o creá una nueva. Podés configurar el atajo, el título, las palabras para sugerirla, el texto, la activación y el aviso de PDF. Los cambios se guardan por sucursal en la configuración existente. Las ediciones de un borrador individual no cambian la plantilla.
+
+**Consultar datos del cliente** requiere permisos para consultar clientes y facturas. Solo se ofrecen datos si el teléfono coincide con un único titular y una única línea activa, sin inconsistencias. Verificá que el destinatario esté autorizado. Elegí el comprobante correspondiente y pulsá **Aplicar datos**. {{periodo}} y {{periodo_pagado}} usan el mes de emisión de la factura pendiente y pagada respectivamente. {{vencimiento}} e {{importe}} corresponden al vencimiento aplicable según la consulta de deuda. {{referencia}} se completa manualmente. Si la consulta falla o hay varias líneas, editá los campos manualmente.
+
+El envío se bloquea si quedan variables entre llaves. La opción de aviso de PDF pide confirmación si falta el adjunto. El archivo debe adjuntarse manualmente.
+
 ## Diagnóstico de envíos de WhatsApp
 
 En **Seguimiento de envíos → Destinatarios y resultados**, filtrá por **Fallido**. Abrí **Ver detalle y recomendación** para consultar el motivo en español y el texto original de Meta. La descarga de destinatarios incluye los diagnósticos de todas las páginas filtradas. Los códigos 131026, 130472 y 131049 tienen recomendaciones específicas. Ante otros códigos se conserva el detalle disponible sin deducir una causa. Ver la [referencia de errores](https://docs.360dialog.com/docs/support/api-error-message-list).

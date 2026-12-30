@@ -106,6 +106,20 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         }
         $new['pilot']=implode(',',array_unique($phones));
         foreach ($fields as $key=>$label) $new[$key]=mb_substr(post_string($key),0,800);
+        // Formularios antiguos conservan las opciones automáticas de la sucursal.
+        foreach (['autoGreeting','autoAudio','greetingHours','greetingText','audioText'] as $key) $new[$key]=$cfg[$key];
+        if (isset($_POST['autoSettings'])) {
+            $new['autoGreeting']=isset($_POST['autoGreeting']);
+            $new['autoAudio']=isset($_POST['autoAudio']);
+            $new['greetingHours']=(int)post_string('greetingHours');
+            $new['greetingText']=post_string('greetingText');
+            $new['audioText']=post_string('audioText');
+            if (!in_array($new['greetingHours'],[0,1,4,8,12,24,48,168],true)
+                || mb_strlen($new['greetingText'])>1600 || mb_strlen($new['audioText'])>1600
+                || ($new['autoGreeting'] && (BotRuntime::greeting($new)==='' || mb_strlen(BotRuntime::greeting($new))>4096))
+                || ($new['autoAudio'] && $new['audioText']===''))
+                exit('Revisá la frecuencia y los textos de las respuestas automáticas.');
+        }
         $digits=str_split($new['order']);
         if (!isset($modes[$new['mode']]) || !ctype_digit($new['order']) || count(array_unique($digits))!==count($digits)
             || !in_array('0',$digits,true) || !in_array('9',$digits,true) || ($new['mode']==='pilot' && !$phones)
@@ -164,6 +178,22 @@ require __DIR__.'/app/layout/header.php';
 <label>Piloto · teléfonos separados por coma<input name="pilot" value="<?= e($cfg['pilot']) ?>"></label>
 <label>Inactividad en minutos<input type="number" min="5" max="60" name="timeout" value="<?= (int)$cfg['timeout'] ?>"></label>
 <?php foreach ($fields as $key=>$label): ?><label><?= e($label) ?><textarea name="<?= $key ?>" maxlength="800"><?= e($cfg[$key]) ?></textarea></label><?php endforeach ?>
+<fieldset style="display:grid;gap:12px;min-width:0">
+<legend>Respuestas automáticas de la sucursal</legend>
+<input type="hidden" name="autoSettings" value="1">
+<label style="display:block"><input type="checkbox" name="autoGreeting" value="1" <?= $cfg['autoGreeting']?'checked':'' ?>> Saludar cuando el bot no atiende a este teléfono</label>
+<small>Con el bot apagado o fuera del piloto. No interrumpe una atención humana.</small>
+<label>Frecuencia por teléfono<select name="greetingHours">
+<?php foreach ([0,1,4,8,12,24,48,168] as $hours): ?>
+<option value="<?= $hours ?>" <?= (int)$cfg['greetingHours']===$hours?'selected':'' ?>><?= $hours===0?'Cada mensaje':($hours===1?'Una vez por hora':"Una vez cada $hours horas") ?></option>
+<?php endforeach ?>
+</select></label>
+<label>Saludo<textarea name="greetingText" rows="4" maxlength="1600"><?= e($cfg['greetingText']) ?></textarea></label>
+<small>{{horario}} usa el horario de atención de arriba. Si está vacío, se omite el renglón que contiene esa variable.</small>
+<label style="display:block"><input type="checkbox" name="autoAudio" value="1" <?= $cfg['autoAudio']?'checked':'' ?>> Responder a los audios con este aviso</label>
+<label>Aviso para audios<textarea name="audioText" maxlength="1600"><?= e($cfg['audioText']) ?></textarea></label>
+<small>El audio recibe solo este aviso, incluso con el bot activo o un operador asignado. No cambia el paso de la conversación.</small>
+</fieldset>
 <?php if (isset($cfg['flow'])): ?><input type="hidden" name="order" value="<?= e($cfg['order']) ?>"><small>El menú se administra en el constructor.</small><?php else: ?><label>Orden del menú · quitá dígitos para ocultar opciones<input name="order" required pattern="[0-9]{2,10}" value="<?= e($cfg['order']) ?>"></label>
 <small><?php foreach((BotFlow::legacy($cfg)?WhatsAppBot::LEGACY:WhatsAppBot::MENU) as $k=>$v) echo e("$k $v · "); ?>9 y 0 son obligatorios.</small><?php endif ?>
 <div><input id="live" type="checkbox" name="confirm" value="1"> <label style="display:inline" for="live">Confirmo el modo activo para todos los clientes de esta sucursal.</label></div>

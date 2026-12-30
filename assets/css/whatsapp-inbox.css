@@ -156,3 +156,23 @@
     .wa-media-header { padding: .6rem; }
     .wa-media-header .actions .btn { width: auto; font-size: .75rem; }
 }
+
+/* Respuestas rápidas */
+#wa-quick-dialog { width:min(550px,94vw); max-height:90dvh; overflow:auto; padding:20px; background:var(--wa-panel); color:var(--wa-text); border:1px solid var(--wa-line); border-radius:16px; box-shadow:0 14px 60px #0004; }
+#wa-quick-dialog::backdrop { background:#081c27a1; }
+#wa-quick-dialog [hidden] { display:none!important; }
+#wa-quick-dialog h2, #wa-quick-dialog h3 { margin:0; color:inherit; font-size:18px; }
+#wa-quick-dialog .wa-qr-bar { display:flex; gap:10px; align-items:center; justify-content:space-between; margin:8px 0; }
+#wa-quick-dialog :is(input:not([type=checkbox]),textarea,select) { box-sizing:border-box; width:100%; min-width:0; background:var(--wa-soft); color:inherit; border:1px solid var(--wa-line); border-radius:8px; padding:10px; margin:4px 0; font:inherit; }
+#wa-quick-dialog label { display:block; margin-top:9px; color:inherit; font-size:14px; }
+#wa-quick-dialog input[type=checkbox] { width:auto; }
+#wa-quick-dialog button { background:var(--wa-soft); color:inherit; border:0; border-radius:8px; padding:9px 12px; font:inherit; white-space:nowrap; cursor:pointer; }
+#wa-quick-dialog button:hover { background:var(--wa-selected); outline:1px solid var(--wa-accent); }
+#wa-quick-dialog #wa-quick-apply { background:#00745e; color:white; white-space:normal; }
+#wa-quick-dialog small, #wa-quick-status { font-size:13px; color:var(--wa-secondary); margin:10px 0; }
+#wa-quick-list { max-height:48dvh; overflow:auto; margin-top:8px; }
+#wa-quick-list button { display:block; width:100%; padding:12px; background:transparent; text-align:left; border-bottom:1px solid var(--wa-line); white-space:normal; overflow-wrap:anywhere; }
+#wa-quick-list span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--wa-secondary); font-size:13px; margin-top:4px; }
+#wa-quick-list small { margin-left:8px; color:var(--wa-accent); }
+#wa-quick-vars button { margin:3px; padding:5px; font-size:12px; }
+.wa-chat-filters { flex-wrap:wrap; }

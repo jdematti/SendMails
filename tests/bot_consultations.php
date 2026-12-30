@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 if (PHP_SAPI!=='cli' || !isset($demo)) exit(1);
+require_once __DIR__.'/../app/WhatsAppQuickReplies.php';
+$account=(new BotDemo(0))->account('demo','123456');
+$fields=WhatsAppQuickReplies::fields('Alex','123456',$account);
+botCheck($fields['pending'][0]['factura']==='0001' && $fields['pending'][0]['vencimiento']==='20/10/2026'
+    && $fields['pending'][0]['importe']==='$110,00' && $fields['paid'][0]['factura']==='0003','Datos para respuestas rápidas');
 $state=[];
 $demo->reply($state,'pasame la boleta');
 botCheck(isset($demo->reply($state,'30123456')['details']),'Identificación antes de facturas');

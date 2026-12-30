@@ -25,6 +25,7 @@ final class WhatsAppBusinessService
 }
 
 require __DIR__ . '/test_bootstrap.php';
+require_once __DIR__.'/../app/WhatsAppQuickReplies.php';
 
 function check(bool $condition, string $message): void
 {
@@ -77,6 +78,23 @@ $otherBranch=(int)$pdo->query("INSERT dbo.SendMail_Branches(name,server,database
     OUTPUT INSERTED.id VALUES ('Inbox otra sucursal','fixture','fixture','fixture','fixture')")->fetchColumn();
 WhatsAppRepository::insertEvent($otherBranch,'wamid.inbox.other-branch','received',new DateTimeImmutable(),$payload);
 BranchRepository::saveUserBranches($secondId,[$branch,$otherBranch]);
+WhatsAppQuickReplies::checkBranch($branch,$firstId,false);
+denied(fn()=>WhatsAppQuickReplies::checkBranch($otherBranch,$firstId,false));
+$original=WhatsAppQuickReplies::catalog($branch,true);
+check(count($original['rows'])===13,'Faltan respuestas iniciales');
+$edited=$original['rows'];
+$edited[0]['text']='¡Gracias, {{nombre}}! 😊';
+$edited[1]['enabled']=false;
+$saved=WhatsAppQuickReplies::save($branch,$original['revision'],$edited);
+check($saved['rows']===$edited,'No se conservaron los textos y opciones');
+check(count(WhatsAppQuickReplies::catalog($branch,false)['rows'])===12,'Atajo desactivado visible');
+check(WhatsAppQuickReplies::catalog($otherBranch,true)===$original,'Cambios compartidos entre sucursales');
+denied(fn()=>WhatsAppQuickReplies::save($branch,$original['revision'],$edited));
+denied(fn()=>WhatsAppQuickReplies::validate([...$edited,$edited[0]]));
+$invalid=$edited;
+$invalid[0]['text']='Hola {{desconocido}}';
+denied(fn()=>WhatsAppQuickReplies::validate($invalid));
+WhatsAppQuickReplies::save($branch,$saved['revision'],$original['rows']);
 $otherUnread=(int)$second->summary()['unread'];
 $first->act('read',$branch,$phone,$event,'');
 check((int)$second->summary()['unread']===$otherUnread, 'Leer en una sucursal afecto otra sucursal.');
@@ -131,6 +149,7 @@ $chat=$first->conversations($phone,$branch)[0];
 check($chat['preview']==='Documento · comprobante.pdf' && $chat['latest_at']===$sentAt->format('Y-m-d H:i:s'),'Resumen o fecha original incorrectos en la lista.');
 denied(fn()=>$first->media($otherBranch,$phone,$pdf['id']));
 $first->act('take',$branch,$phone,0,'');
+denied(fn()=>$first->act('reply',$branch,$phone,0,'Hola {{nombre}}'));
 $first->act('reply',$branch,$phone,0,'Hola 😊 👍 ❤️ 👩‍💻 🇦🇷');
 check($first->thread($branch,$phone,50)['outgoing'][0]['body']==='Hola 😊 👍 ❤️ 👩‍💻 🇦🇷','No se conservaron los emojis al enviar y guardar en SQL.');
 // Un chat antiguo pendiente detrás de 100 chats ya leídos.

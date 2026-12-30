@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 require __DIR__ . '/app/bootstrap.php';
-require __DIR__ . '/app/WhatsAppInbox.php';
+require_once __DIR__ . '/app/WhatsAppInbox.php';
+require_once __DIR__ . '/app/WhatsAppQuickReplies.php';
 
 header('Content-Type: application/json; charset=UTF-8');
 header('Cache-Control: no-store');
@@ -27,9 +28,17 @@ try {
             throw new DomainException('La sesion de la pagina vencio. Recarga SendMails.');
         }
         $upload = $_FILES['attachment'] ?? null;
-        $inbox->act($action, $branch, $phone, (int) ($_POST['value'] ?? 0), post_string('body'),
-            $action === 'reply' && is_array($upload) ? $upload : null);
-        $result = ['ok' => true];
+        if ($action === 'quick_save') {
+            Auth::requirePermission('inbox.manage');
+            WhatsAppQuickReplies::checkBranch($branch,(int)$user['id'],Auth::isAdmin());
+            $rows=json_decode(post_string('rows'),true,16);
+            if (!is_array($rows)) throw new DomainException('Lista de respuestas inválida.');
+            $result=WhatsAppQuickReplies::save($branch,post_string('revision'),$rows);
+        } else {
+            $inbox->act($action, $branch, $phone, (int) ($_POST['value'] ?? 0), post_string('body'),
+                $action === 'reply' && is_array($upload) ? $upload : null);
+            $result = ['ok' => true];
+        }
     } elseif (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
         if ($action === 'media') {
             $file = $inbox->media($branch, $phone, query_string('event'));
@@ -43,8 +52,20 @@ try {
             echo $file['bytes'];
             exit;
         }
+        if ($action === 'quick' || $action === 'quick_context') {
+            $manage=$action==='quick' && query_string('manage')==='1';
+            Auth::requirePermission($manage?'inbox.manage':'inbox.reply');
+            WhatsAppQuickReplies::checkBranch($branch,(int)$user['id'],Auth::isAdmin());
+            if (!$manage) $inbox->assertAccess($branch,$phone);
+            if ($action==='quick_context') {
+                Auth::requirePermission('clients.view');
+                Auth::requirePermission('invoice.view');
+            }
+        }
         if ($action === 'assignees') $inbox->assertAccess($branch, $phone);
         $result = match ($action) {
+            'quick' => WhatsAppQuickReplies::catalog($branch,$manage),
+            'quick_context' => WhatsAppQuickReplies::context($branch,$phone),
             'assignees' => $inbox->assignees($branch),
             'summary' => $inbox->summary(),
             'list' => $inbox->conversations(preg_replace('/[^0-9]/', '', query_string('q')), $branch, query_string('unread') === '1', query_string('quick') !== '1'),

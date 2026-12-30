@@ -48,17 +48,39 @@ final class BotRuntime
         return $cfg['mode']==='live' || ($cfg['mode']==='pilot' && in_array($phone,explode(',',$cfg['pilot']),true));
     }
 
-    public static function enqueue(int $b,string $phone,array $message,string $receiver): void
+    public static function greeting(array $cfg): string
+    {
+        $lines=[];
+        $hours=trim($cfg['hours']);
+        foreach (preg_split('/\R/u',$cfg['greetingText']) as $line) {
+            if ($hours==='' && str_contains($line,'{{horario}}')) continue;
+            $lines[]=str_replace('{{horario}}',$hours,$line);
+        }
+        return trim(implode("\n",$lines));
+    }
+
+    private static function route(array $cfg,string $phone,string $type): ?string
+    {
+        if ($type==='audio') return $cfg['autoAudio'] ? 'audio' : null;
+        if (self::enabled($cfg,$phone)) return 'bot';
+        if (!$cfg['autoGreeting'] || !in_array($type,['text','image','document','video','location','contacts','sticker','button','interactive'],true)) return null;
+        return 'greeting';
+    }
+
+    public static function enqueue(int $b,string $phone,array $message,string $receiver,?array $cfg=null): bool
     {
         $id=trim((string)($message['id']??''));
-        if (!$id || !$receiver || !self::enabled(self::config($b),$phone)) return;
+        if (!$id || !$receiver) return false;
         $type=$message['type']??'';
-        $data=['ts'=>(int)($message['timestamp']??0),'receiver'=>$receiver,
-            'input'=>$message['interactive']['list_reply']['id']??$message['interactive']['button_reply']['id']??$message['text']['body']??$message['button']['text']??'',
-            'media'=>in_array($type,['image','document'],true)?$message[$type]??[]:[]];
+        $route=self::route($cfg??self::config($b),$phone,$type);
+        if ($route===null) return false;
+        $data=['route'=>$route,'type'=>$type,'ts'=>(int)($message['timestamp']??0),'receiver'=>$receiver,
+            'input'=>$route!=='bot'?'':$message['interactive']['list_reply']['id']??$message['interactive']['button_reply']['id']??$message['text']['body']??$message['button']['text']??'',
+            'media'=>$route==='bot' && in_array($type,['image','document'],true)?$message[$type]??[]:[]];
         self::sql("INSERT dbo.SendMail_BotQueue(branch_id,phone,provider,payload)
             SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM dbo.SendMail_BotQueue WITH(UPDLOCK,HOLDLOCK)
             WHERE branch_id=? AND provider=?)",[$b,$phone,$id,SecretBox::encrypt(json_encode($data,JSON_THROW_ON_ERROR)),$b,$id]);
+        return true;
     }
 
     public static function reset(int $b,string $phone): void
@@ -168,10 +190,13 @@ final class BotRuntime
             $note=$invoice=$line=null;
             $session=self::sql('SELECT *,DATEDIFF(second,updated,SYSDATETIME()) age FROM dbo.SendMail_BotSessions WHERE branch_id=? AND phone=?',[$b,$phone])->fetch(PDO::FETCH_ASSOC);
             $owner=self::sql('SELECT owner_id FROM dbo.SendMail_WhatsAppChats WHERE branch_id=? AND phone=?',[$b,$phone])->fetchColumn();
-            if (!$owner && empty($session['human']) && self::enabled($cfg,$phone)) {
+            $msg=json_decode(SecretBox::decrypt($job['payload']),true,512,JSON_THROW_ON_ERROR);
+            $route=$msg['route']??'bot';
+            $current=self::route($cfg,$phone,$msg['type']??'');
+            $available=!$owner && empty($session['human']);
+            if ($route==='bot' && $current==='bot' && $available) {
                 $s=[];
                 try {
-                    $msg=json_decode(SecretBox::decrypt($job['payload']),true,512,JSON_THROW_ON_ERROR);
                     $wa=Settings::whatsapp($b);
                     if ($msg['receiver']!==$wa['phone_number_id'] || abs(time()-$msg['ts'])>900) throw new RuntimeException('Mensaje vencido');
                     if ($session && $session['age']<$cfg['timeout']*60) $s=json_decode($session['data'],true,512,JSON_THROW_ON_ERROR);
@@ -211,6 +236,28 @@ final class BotRuntime
                 self::sql('DELETE dbo.SendMail_BotSessions WHERE branch_id=? AND phone=?',[$b,$phone]);
                 if ($s) self::sql('INSERT dbo.SendMail_BotSessions(branch_id,phone,data,human,updated) VALUES(?,?,?,?,SYSDATETIME())',
                     [$b,$phone,json_encode($s,JSON_THROW_ON_ERROR),(int)($s['step']==='human')]);
+            } elseif ($route===$current && ($route==='audio' || ($route==='greeting' && $available))) {
+                // La misma exclusión por chat protege el saludo de webhooks simultáneos.
+                $hours=max(0,min(168,(int)$cfg['greetingHours']));
+                $recent=$route==='greeting' && $hours && self::sql("SELECT TOP 1 id FROM dbo.SendMail_BotQueue
+                    WHERE branch_id=? AND phone=? AND status='sent' AND note='auto:greeting'
+                    AND created>DATEADD(hour,-$hours,SYSDATETIME())",[$b,$phone])->fetchColumn();
+                $text=$route==='audio'?trim($cfg['audioText']):self::greeting($cfg);
+                $note="auto:$route";
+                if (!$recent && $text!=='' && abs(time()-$msg['ts'])<=900) {
+                    $wa=Settings::whatsapp($b);
+                    if ($msg['receiver']===$wa['phone_number_id']) {
+                        try {
+                            $provider=WhatsAppBusinessService::sendInboxReply($wa,$phone,$text);
+                            self::sql('INSERT dbo.SendMail_WhatsAppReplies(branch_id,phone,user_id,body,provider_id)
+                                VALUES(?,?,-1,?,?)',[$b,$phone,$text,$provider]);
+                            $status='sent';
+                        } catch (Throwable $error) {
+                            $status='failed';
+                            $note='Revisar respuesta automática · '.get_class($error);
+                        }
+                    }
+                }
             }
             self::sql('UPDATE dbo.SendMail_BotQueue SET payload=NULL,status=?,note=?,line=?,invoice=? WHERE id=?',[$status,$note,$line,$invoice,$job['id']]);
             $db->commit();

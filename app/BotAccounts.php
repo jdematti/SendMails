@@ -148,6 +148,7 @@ class BotAccounts
             $out['numbers'][$id]=trim((string)$f['number']);
             if ($state==='P') {
                 $paid=in_array($f['paid'],[null,'','1900-01-01','2100-01-01'],true)?'Fecha no informada':$f['paid'];
+                $out['paidInvoices'][]=['number'=>$f['number'],'issued'=>$f['issued']];
                 $out['history'][]="$paid · Factura {$f['number']} pagada";
             }
             if ($state!=='I' || isset($covered[$id])) continue;

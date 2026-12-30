@@ -69,6 +69,22 @@ const url = 'http://127.0.0.1:8794/whatsapp_bot.php';
     const summary=await (await fetch(url,{headers:{cookie}})).text();
     assert.match(summary,/<b>0<\/b>En cola/);
     assert.match(summary,/<b>1<\/b>Respuestas/);
+    const quick=async(query,values)=>{
+        const endpoint=url.replace('bot.php','inbox_api.php')+'?branch=1&'+query;
+        return fetch(endpoint,{headers:{cookie},...(values?{method:'POST',body:new URLSearchParams(values)}:{})});
+    };
+    const library=await (await quick('action=quick&manage=1')).json();
+    assert.equal(library.rows?.length,13,JSON.stringify(library.error));
+    library.rows[0].text='¡Gracias, {{nombre}}! 😊';
+    library.rows[1].enabled=false;
+    const update={rows:JSON.stringify(library.rows),revision:library.revision};
+    assert.equal((await quick('action=quick_save',update)).status,403);
+    const saved=await quick('action=quick_save',{...update,csrf_token});
+    assert.equal(saved.status,200,await saved.text());
+    const available=await (await quick('action=quick&phone=5491112345678')).json();
+    assert.equal(available.rows?.length,12,JSON.stringify(available.error));
+    assert.equal(available.rows[0].text,library.rows[0].text);
+    assert.equal((await quick('action=quick&phone=123456789')).status,422);
     const builder=JSON.parse(/id="flow-data">([^<]+)/.exec(html)[1]);
     const graph=builder.graph;
     graph.nodes.root.text='¡Hola {{nombre}}! Probando {{linea}}';
@@ -87,5 +103,33 @@ const url = 'http://127.0.0.1:8794/whatsapp_bot.php';
     assert.ok(published.ok,JSON.stringify(published));
     assert.match(await simulate(url),/¡Hola Alex! Probando 123456/);
     assert.equal((await op('restore',published.revision,draft.revision)).status,200);
+    const autoSettings={action:'save',mode:'off',order:'1234567890',timeout:'15',welcome:'Hola',handoff:'Asesor',
+        autoSettings:'1',autoGreeting:'1',autoAudio:'1',greetingHours:'24',hours:'de 8 a 16',
+        greetingText:'¡Hola!\nAtención {{horario}}.\n¿En qué puedo ayudarte?',audioText:'Solo texto, gracias.'};
+    const configPage=await form(autoSettings);
+    assert.match(configPage,/Solo texto, gracias/);
+    const autoPhone='5491123456789';
+    const incoming=async(id,type,body)=>{
+        const data=JSON.parse(payload);
+        data.entry[0].changes[0].value.messages=[{id,from:autoPhone,type,timestamp:Math.floor(Date.now()/1000),
+            [type]:type==='audio'?{id:'fake-voice',voice:true}:{body}}];
+        const raw=JSON.stringify(data);
+        const digest=crypto.createHmac('sha256','smoke-secret').update(raw).digest('hex');
+        const response=await fetch(url.replace('bot.php','webhook.php'),{method:'POST',body:raw,
+            headers:{'X-Hub-Signature-256':'sha256='+digest}});
+        assert.equal(await response.text(),'EVENT_RECEIVED');
+    };
+    await incoming('auto-hello','text','Buen día');
+    await incoming('auto-hello','text','Buen día');
+    await incoming('auto-next','text','Consulta');
+    await incoming('auto-voice','audio');
+    await incoming('auto-voice','audio');
+    const readAuto=async()=> (await quick('action=thread&quick=1&phone='+autoPhone)).json();
+    const history=await readAuto();
+    assert.deepEqual(history.outgoing?.map(row=>row.body),['Solo texto, gracias.','¡Hola!\nAtención de 8 a 16.\n¿En qué puedo ayudarte?']);
+    assert.ok(history.outgoing.every(row=>row.author==='Respuesta automática'));
+    await form({...autoSettings,greetingHours:'0'});
+    await incoming('auto-stop','text','STOP');
+    assert.equal((await readAuto()).outgoing.length,2);
     console.log('BOT HTTP OK · configuración, simulación, firma y reintentos');
 })().catch(e=>{console.error(e);process.exitCode=1;});

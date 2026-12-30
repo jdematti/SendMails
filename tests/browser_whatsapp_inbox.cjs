@@ -29,6 +29,8 @@ function pdfBytes() {
             {id:'2',created_at:date(-1)+' 19:01:00',body:'Imagen de prueba',attachment_name:'Imagen recibida',attachment_type:'image',attachment_url:mediaUrl(2)},
             {id:'1',created_at:date(-1)+' 19:00:00',body:'Hola, envío el comprobante.'},
         ];
+        const defaults=JSON.parse(execFileSync('php',['-r', "require 'app/WhatsAppQuickReplies.php'; echo json_encode(WhatsAppQuickReplies::defaults());"],{cwd:root,encoding:'utf8'}));
+        const catalogs={};
         let releaseDirectory;
         const directory = new Promise(resolve => { releaseDirectory = resolve; });
         await page.route('**/*',async route=>{
@@ -48,6 +50,12 @@ function pdfBytes() {
                     if(url.searchParams.get('download')==='1') activeDownloads++;
                     return route.fulfill({contentType:image?'image/png':'application/pdf',headers:{'Content-Disposition':url.searchParams.get('download')==='1'?'attachment; filename="comprobante.pdf"':'inline'},body:image?png:(badPdf?Buffer.from('%PDF-1.4 invalid'):pdfBytes())}).catch(()=>{});
                 }
+                if (action==='quick' || action==='quick_save') {
+                    const branch=url.searchParams.get('branch');
+                    if(action==='quick_save') catalogs[branch]=JSON.parse(new URLSearchParams(route.request().postData()).get('rows'));
+                    return route.fulfill({json:{rows:catalogs[branch]||defaults,revision:'demo'}});
+                }
+                if(action==='quick_context') return route.fulfill({json:{nombre:'Ana',linea:'123456',pending:[{factura:'A01',periodo:'11/2026',vencimiento:'10/12/2026',importe:'$100'}],paid:[]}});
                 if (action==='list') {
                     const row={branch_id:1,phone:'5491100000010',branch_name:'Olavarría',unread:1};
                     if (url.searchParams.get('quick')==='1') return route.fulfill({json:[row]});
@@ -71,6 +79,50 @@ function pdfBytes() {
         assert.equal(await page.locator('#wa-messages small').last().innerText(),'Operador · 10:03');
         const body=page.locator('#wa-body'), picker=page.locator('#wa-emoji-picker'), toggle=page.locator('#wa-emoji-toggle');
         const choose=symbol=>page.locator('#wa-emoji-grid button').filter({hasText:symbol}).first().click();
+        const quick = key=>page.locator('#wa-quick-'+key);
+        await quick('manage').click();
+        await quick('branch').selectOption('2');
+        await quick('list').getByText('/recibido',{exact:false}).first().click();
+        await quick('text').fill('Mensaje exclusivo de Pehuajó');
+        await quick('apply').click();
+        await quick('list').getByText('Mensaje exclusivo de Pehuajó').waitFor();
+        await quick('close').click();
+        await body.fill('Buen día. ');
+        await body.press('/');
+        await quick('list').locator('button').first().waitFor();
+        assert.match(await quick('list').locator('button').first().innerText(),/recibido.*Sugerida/s);
+        assert.equal(await quick('branch').inputValue(),'1');
+        await quick('search').fill('recibido');
+        await quick('search').press('Enter');
+        assert.match(await quick('text').inputValue(),/Recibimos el comprobante/);
+        await quick('text').fill('Gracias por tu mensaje');
+        await quick('apply').click();
+        assert.equal(await body.inputValue(),'Buen día. Gracias por tu mensaje');
+        assert.equal(await body.evaluate(el=>el.selectionStart), (await body.inputValue()).length);
+        await page.keyboard.type(' de hoy');
+        assert.match(await body.inputValue(),/mensaje de hoy$/);
+        await body.fill('');
+        await quick('open').click();
+        await quick('list').getByText('/factura',{exact:false}).first().click();
+        await quick('fill').click();
+        await quick('invoices').getByText('Aplicar datos').click();
+        assert.match(await quick('text').inputValue(),/11\/2026.*10\/12\/2026/);
+        await quick('apply').click();
+        let pdfWarning='';
+        page.once('dialog',async d=>{pdfWarning=d.message();await d.dismiss();});
+        await body.press('Enter');
+        assert.match(pdfWarning,/PDF/);
+        assert.equal(replies,0);
+        await body.fill('');
+        await body.press('/');
+        await quick('close').click();
+        assert.equal(await body.inputValue(),'');
+        await quick('open').click();
+        await quick('list').getByText('/reclamo',{exact:false}).first().click();
+        await quick('apply').click();
+        await body.press('Enter');
+        await page.locator('#wa-error').filter({hasText:'Completá'}).waitFor();
+        assert.equal(replies,0,'La selección nunca envía un mensaje');
         await body.fill('Hola mundo'); await body.evaluate(el=>el.setSelectionRange(5,10));
         await toggle.click(); assert.equal(await toggle.getAttribute('aria-expanded'),'true');
         await page.locator('#wa-emoji-search').fill('pulgar arriba'); await choose('👍');

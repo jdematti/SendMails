@@ -89,6 +89,7 @@ WorkerControl::set(1,true,1,$revision+1);
 BotRuntime::dispatch(1,$phone);
 botCheck(count(WhatsAppBusinessService::$messages)===$before+1 && BotRuntime::process(1)===null,'Entrega inmediata sin duplicar en el worker');
 $s=[];
+require __DIR__.'/bot_automatic.php';
 $bot=new WhatsAppBot($acc,WhatsAppBot::DEFAULTS,'5491122222222');
 $bad=$bot->reply($s,'307123456771');
 botCheck(str_contains($bad['text'],'12 dígitos') && str_contains($bad['text'],'11') && !str_contains($bad['text'],'celular'),'Longitud del CUIT');

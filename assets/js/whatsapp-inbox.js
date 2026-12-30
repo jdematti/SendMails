@@ -20,6 +20,7 @@
     let attachment = null, previewUrl = '', listState = '';
     let active = null, busy = false, refreshId = 0, listId = 0, marked = '0', rendered = '', controls = '', limit = 50;
     let onlyUnread = false;
+    const quick = window.setupQuickReplies({request, body, form, chat: () => active, showError});
     function filterChats(unread) {
         onlyUnread = unread;
         byId('filter-all').setAttribute('aria-pressed', String(!unread));
@@ -291,6 +292,7 @@
                 root.classList.add('wa-chat-open');
                 if (active?.phone === row.phone && active?.branch == row.branch_id) return;
                 if (mediaDialog.open) mediaDialog.close();
+                quick.reset();
                 active = {branch: row.branch_id, phone: row.phone};
                 updateAccountTitle(row.branch_id);
                 marked = Number(row.unread) ? '0' : String(row.latest || '0');
@@ -370,6 +372,7 @@
         const thread = await request('thread', {...chat, limit, quick: '1'});
         if (active !== chat || id !== refreshId || busy) return;
         const state = thread.state;
+        quick.incoming(thread.incoming[0]);
         older.hidden = !thread.more;
         const closed = Number(state.is_closed);
         const owner = Number(state.owner_id);
@@ -501,6 +504,7 @@
         try {
             await request(action, chat, data);
             if (action === 'reply') {
+                quick.reset();
                 body.value = '';
                 body.style.height = '';
                 setAttachment(null);
@@ -518,6 +522,7 @@
         event.preventDefault();
         const text = body.value.trim();
         if (!text && !attachment) return;
+        if (!quick.ready(text,attachment)) return;
         if (attachment && [...text].length > 1024) {
             showError('El comentario del adjunto admite hasta 1024 caracteres.');
             return;

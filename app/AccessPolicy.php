@@ -59,7 +59,7 @@ final class AccessPolicy
                 self::batch($page==='campaigns.php'?'campaign':'invoice',post_string('channel','email'),$action); break;
             case 'whatsapp_inbox_api.php':
                 $action=query_string('action','summary');
-                Auth::requirePermission($action==='read'?'inbox.view':'inbox.'.$action); break;
+                Auth::requirePermission(match($action){'read'=>'inbox.view','quick_save'=>'inbox.manage',default=>'inbox.'.$action}); break;
         }
     }
     public static function batch(string $kind,string $channel,string $action): void {

@@ -11,6 +11,7 @@ if (defined('SENDMAILS_TEST_REAL_AUTH')) $allowed = array_merge($allowed, [
     'prospects.php','prospect_edit.php','prospect_import.php','roles.php','users.php','user_edit.php','branches.php','branch_edit.php','config_db.php','unsubscribe.php','whatsapp_webhook.php',
     'queue_process_step.php','invoice_process_step.php',
 ]);
+if (in_array($_GET['action']??'', ['quick','quick_save','thread'], true)) $allowed[] = 'whatsapp_inbox_api.php';
 $allowed[] = 'grid_export.php';
 $allowed[] = 'logs.php';
 $allowed[] = 'clients.php';
@@ -25,7 +26,7 @@ $_SERVER['SCRIPT_NAME'] = '/' . $page;
 define('SENDMAILS_LOCAL_FIXTURE', true);
 if ($page==='whatsapp_webhook.php') {
     final class WhatsAppBusinessService {
-        public static function sendInboxReply($cfg,$phone,$text): string { return 'local-reply'; }
+        public static function sendInboxReply($cfg,$phone,$text): string { return 'local-reply-'.bin2hex(random_bytes(8)); }
         public static function sendInboxMessage($cfg,$phone,$type,$payload): string { return 'local-interactive'; }
     }
 }

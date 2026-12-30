@@ -15,6 +15,9 @@ final class WhatsAppBot
     public const LEGACY=[1=>'Consultar deuda',2=>'Descargar facturas',3=>'Convenios de pago',4=>'Historial de pagos',
         5=>'Medios de pago',6=>'Informar un pago',7=>'Estado del servicio',8=>'Cambiar de servicio',9=>'Hablar con un asesor',0=>'Finalizar atención'];
     public const DEFAULTS=['mode'=>'off','pilot'=>'','welcome'=>'¡Hola! 👋 Soy el asistente virtual.',
+        'autoGreeting'=>true,'autoAudio'=>true,'greetingHours'=>24,
+        'greetingText'=>"¡Hola! Gracias por comunicarte con Infracom Coopelectric.\nNuestro horario de atención es {{horario}}.\n¿En qué puedo ayudarte?",
+        'audioText'=>'Solo podemos recibir mensajes de texto. ¿Podés escribirnos tu consulta? ¡Gracias!',
         'methods'=>'Consultá con un asesor para conocer los medios de pago.','hours'=>'','timeout'=>15,
         'handoff'=>'Te derivamos a un asesor.','order'=>'1234567890'];
     public function __construct(private BotAccounts $accounts,private array $cfg,private string $phone,private bool $operator=false)
